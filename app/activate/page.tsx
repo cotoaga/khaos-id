@@ -29,6 +29,7 @@ export default async function ActivatePage({
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 px-6 py-16">
+      <script defer src="https://khaos-pluto.cotoaga.ai/hastings.js"></script>
       <header className="space-y-1">
         <h1 className="font-heading text-2xl font-semibold text-hero">
           {purpose === "invite" ? "Accept your invite" : "Set your password"}
@@ -100,6 +101,7 @@ export default async function ActivatePage({
 function InvalidLink({ message }: { message: string }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 px-6 py-16">
+      <script defer src="https://khaos-pluto.cotoaga.ai/hastings.js"></script>
       <p role="alert" className="border border-danger bg-danger/10 px-3 py-2 text-sm text-danger">
         {message}
       </p>

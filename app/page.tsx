@@ -35,6 +35,7 @@ export default async function Home() {
     <main
       className={`${cormorant.variable} ${jetbrainsMono.variable} min-h-screen bg-[#07070c] text-[#d4cfc6]`}
     >
+      <script defer src="https://khaos-pluto.cotoaga.ai/hastings.js"></script>
       <MonadField />
       <section
         className="flex flex-col items-center justify-center gap-8 px-6 py-24 sm:flex-row sm:gap-16"
