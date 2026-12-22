@@ -13,3 +13,8 @@ export function accountTier(account: Account | null | undefined): AccountTier {
   if (account?.email === ROOT_EMAIL) return "root";
   return account?.app_metadata?.tier === "user" ? "user" : "guest";
 }
+
+// Where a sign-in ends without a valid target of its own (COT-385).
+export function landingPath(account: Account | null | undefined): string {
+  return accountTier(account) === "root" ? "/admin/users" : "/khaos";
+}

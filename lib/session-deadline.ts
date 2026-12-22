@@ -23,7 +23,7 @@ const LIFETIME_SECONDS: Record<SessionLifetimePref, number> = {
   "7d": 60 * 60 * 24 * 7,
 };
 
-function secretKey(): Uint8Array {
+export function secretKey(): Uint8Array {
   const secret = process.env.SESSION_DEADLINE_SECRET;
   if (!secret) {
     throw new Error(

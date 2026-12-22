@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { verifyActionToken, type ActionTokenPurpose } from "@/lib/action-token";
 import { mintAndSetSessionDeadlineCookie } from "@/lib/session-deadline";
+import { landingPath } from "@/lib/tier";
 
 const EXPECTED_STATUS: Record<Extract<ActionTokenPurpose, "invite" | "activate_visitor">, string> = {
   invite: "pending_invite",
@@ -78,5 +79,5 @@ export async function setCredentialsAction(formData: FormData): Promise<void> {
   }
 
   await mintAndSetSessionDeadlineCookie({ ...user, user_metadata: nextUserMetadata });
-  redirect("/account");
+  redirect(landingPath(user));
 }

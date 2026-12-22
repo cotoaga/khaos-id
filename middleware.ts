@@ -4,6 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FORWARDED_COOKIE, forwardedCookieOptions, returnTarget } from "@/lib/return-target";
 import { SESSION_DEADLINE_COOKIE, safeVerifySessionDeadline } from "@/lib/session-deadline";
 import { staleHostOnlyExpiries } from "@/lib/stale-cookies";
+import { landingPath } from "@/lib/tier";
+import { mintVisit, readVisit, VISITOR_COOKIE, visitorCookieOptions } from "@/lib/visitor";
 
 const PROTECTED_PREFIXES = ["/account", "/invites", "/review"];
 // /logout already tears the session down itself; don't race it into a
@@ -70,6 +72,17 @@ export async function middleware(request: NextRequest) {
     (prefix) => pathname === prefix || pathname.startsWith(prefix + "/"),
   );
 
+  if (!user) {
+    const visit = await readVisit(request.cookies.get(VISITOR_COOKIE)?.value);
+    if (visit === "live") {
+      response.cookies.set(VISITOR_COOKIE, await mintVisit(), visitorCookieOptions());
+    } else if (pathname === "/khaos") {
+      if (visit === "over") response.cookies.delete(VISITOR_COOKIE);
+      const door = visit === "over" ? "/?away=1#enter" : "/";
+      return finish(NextResponse.redirect(new URL(door, request.url)));
+    }
+  }
+
   if (isProtected && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
@@ -89,6 +102,9 @@ export async function middleware(request: NextRequest) {
     return finish(NextResponse.redirect(url));
   }
 
+  // Signed in now, so the visit is done.
+  if (user && request.cookies.has(VISITOR_COOKIE)) response.cookies.delete(VISITOR_COOKIE);
+
   // Session and deadline are both confirmed here, so no password is needed.
   // GET only: the login form itself POSTs to this path.
   if (
@@ -99,7 +115,8 @@ export async function middleware(request: NextRequest) {
     !request.cookies.has(FORWARDED_COOKIE)
   ) {
     const target =
-      returnTarget(searchParams.get("redirect_to"), searchParams.get("redirectTo")) ?? "/account";
+      returnTarget(searchParams.get("redirect_to"), searchParams.get("redirectTo")) ??
+      landingPath(user);
     const forward = NextResponse.redirect(new URL(target, request.url));
     forward.cookies.set(FORWARDED_COOKIE, "1", forwardedCookieOptions());
     return finish(forward);

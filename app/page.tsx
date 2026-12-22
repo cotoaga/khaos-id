@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Cormorant_Garamond, JetBrains_Mono } from "next/font/google";
 
+import { lookAroundAction } from "@/app/(auth)/actions";
 import MonadField from "@/components/hero/MonadField";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,10 +23,12 @@ const jetbrainsMono = JetBrains_Mono({
 const ctaLink =
   "border-b border-[#c8a050]/30 pb-1 text-[#c8a050] uppercase tracking-[0.25em] transition hover:border-[#dcb964] hover:text-[#dcb964]";
 
-export default async function Home() {
-  // Session-aware CTA: logged-in gazers get a door back to their account
-  // instead of a redundant sign-in prompt. Logged-out visitors see exactly
-  // what they always saw.
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ away?: string }>;
+}) {
+  const { away } = await searchParams;
   const supabase = await createClient();
   const {
     data: { session },
@@ -39,21 +42,41 @@ export default async function Home() {
       <MonadField />
       <section
         id="enter"
-        className="flex flex-col items-center justify-center gap-8 px-6 py-24 sm:flex-row sm:gap-16"
+        className="flex flex-col items-center justify-center gap-12 px-6 py-24 text-xs sm:text-sm"
         style={{ fontFamily: "var(--font-jetbrains), monospace" }}
       >
+        {away && !session ? (
+          <p role="status" className="text-center">
+            You were away for more than an hour. Come back in any time.
+          </p>
+        ) : null}
         {session ? (
-          <Link href="/account" className={`${ctaLink} text-xs sm:text-sm`}>
-            Account
-          </Link>
+          <div className="flex flex-col items-center gap-8 sm:flex-row sm:gap-16">
+            <Link href="/khaos" className={ctaLink}>
+              KHAOS
+            </Link>
+            <Link href="/account" className={ctaLink}>
+              Account
+            </Link>
+          </div>
         ) : (
-          <Link href="/login" className={`${ctaLink} text-xs sm:text-sm`}>
-            Sign in
-          </Link>
+          <>
+            <div className="flex flex-col items-center gap-8 sm:flex-row sm:items-start sm:gap-16">
+              <Link href="/login" className={ctaLink}>
+                Sign in
+              </Link>
+              <form action={lookAroundAction} className="flex flex-col items-center gap-3">
+                <button type="submit" className={`${ctaLink} cursor-pointer`}>
+                  Look around
+                </button>
+                <span className="text-xs opacity-60">No account needed.</span>
+              </form>
+            </div>
+            <Link href="/request" className="text-[#c8a050] transition hover:text-[#dcb964]">
+              Want to see more? Ask for access.
+            </Link>
+          </>
         )}
-        <Link href="/request" className={`${ctaLink} text-xs sm:text-sm`}>
-          Request access
-        </Link>
       </section>
     </main>
   );

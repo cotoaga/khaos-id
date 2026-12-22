@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ROOT_EMAIL } from "@/lib/root";
 
 const signInWithPassword = vi.fn();
 const signOut = vi.fn();
@@ -38,6 +39,7 @@ process.env.SESSION_DEADLINE_SECRET = "test-secret-do-not-use-in-prod";
 
 const {
   loginAction,
+  lookAroundAction,
   logoutAction,
   requestPasswordResetAction,
   updatePasswordAction,
@@ -45,6 +47,7 @@ const {
 } = await import("@/app/(auth)/actions");
 const { SESSION_DEADLINE_COOKIE, verifySessionDeadline } = await import("@/lib/session-deadline");
 const { FORWARDED_COOKIE } = await import("@/lib/return-target");
+const { readVisit, VISITOR_COOKIE } = await import("@/lib/visitor");
 
 function fd(values: Record<string, string>): FormData {
   const f = new FormData();
@@ -74,7 +77,7 @@ beforeEach(() => {
 });
 
 describe("loginAction", () => {
-  it("redirects to /account and mints a deadline cookie from the user's preference", async () => {
+  it("redirects to /khaos and mints a deadline cookie from the user's preference", async () => {
     signInWithPassword.mockResolvedValue({
       data: {
         user: { app_metadata: { tier: "user" }, user_metadata: { session_lifetime_pref: "7d" } },
@@ -84,7 +87,7 @@ describe("loginAction", () => {
     const target = await captureRedirect(
       loginAction(fd({ email: "a@b.com", password: "secret-123" })),
     );
-    expect(target).toBe("/account");
+    expect(target).toBe("/khaos");
     expect(signInWithPassword).toHaveBeenCalledWith({
       email: "a@b.com",
       password: "secret-123",
@@ -169,12 +172,20 @@ describe("loginAction", () => {
     "https://id.cotoaga.ai.evil.example",
     "javascript:alert(1)",
     "/\\evil.example",
-  ])("lands on /account for the hostile target %j", async (redirect_to) => {
+  ])("lands on /khaos for the hostile target %j", async (redirect_to) => {
     signInWithPassword.mockResolvedValue({ data: { user: {} }, error: null });
     const target = await captureRedirect(
       loginAction(fd({ email: "a@b.com", password: "secret-123", redirect_to })),
     );
-    expect(target).toBe("/account");
+    expect(target).toBe("/khaos");
+  });
+
+  it("lands root on the console, unless a target was asked for", async () => {
+    signInWithPassword.mockResolvedValue({ data: { user: { email: ROOT_EMAIL } }, error: null });
+    const login = (extra: Record<string, string>) =>
+      captureRedirect(loginAction(fd({ email: "a@b.com", password: "x", ...extra })));
+    expect(await login({})).toBe("/admin/users");
+    expect(await login({ redirect_to: "/invites" })).toBe("/invites");
   });
 
   it("carries the target through a failed attempt, and drops a hostile one", async () => {
@@ -190,6 +201,17 @@ describe("loginAction", () => {
       loginAction(fd({ email: "a@b.com" })),
     );
     expect(target).toMatch(/^\/login\?error=/);
+    expect(signInWithPassword).not.toHaveBeenCalled();
+  });
+});
+
+describe("lookAroundAction", () => {
+  it("sets the visitor cookie, touches no account, and opens /khaos", async () => {
+    expect(await captureRedirect(lookAroundAction())).toBe("/khaos");
+    expect(cookieSet).toHaveBeenCalledOnce();
+    const [name, token] = cookieSet.mock.calls[0];
+    expect(name).toBe(VISITOR_COOKIE);
+    expect(await readVisit(token)).toBe("live");
     expect(signInWithPassword).not.toHaveBeenCalled();
   });
 });
@@ -299,12 +321,12 @@ describe("requestPasswordResetAction", () => {
 });
 
 describe("updatePasswordAction", () => {
-  it("redirects to /account on success", async () => {
+  it("redirects to /khaos on success", async () => {
     updateUser.mockResolvedValue({ data: {}, error: null });
     const target = await captureRedirect(
       updatePasswordAction(fd({ password: "pw-abc-123" })),
     );
-    expect(target).toBe("/account");
+    expect(target).toBe("/khaos");
     expect(updateUser).toHaveBeenCalledWith({ password: "pw-abc-123" });
   });
 

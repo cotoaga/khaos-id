@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { ROOT_EMAIL } from "@/lib/root";
 
 const getUser = vi.fn();
 const signOut = vi.fn();
@@ -23,6 +24,7 @@ const { mintSessionDeadline, SESSION_DEADLINE_COOKIE } = await import(
   "@/lib/session-deadline"
 );
 const { FORWARDED_COOKIE } = await import("@/lib/return-target");
+const { mintVisit, readVisit, VISITOR_COOKIE } = await import("@/lib/visitor");
 
 function request(pathname: string, cookies: Record<string, string> = {}) {
   const cookieHeader = Object.entries(cookies)
@@ -108,12 +110,15 @@ describe("middleware return trip from /login", () => {
     expect(res.headers.get("location")).toBe(PLUTO);
   });
 
-  it("forwards to an own page, and to /account without a target", async () => {
+  it("forwards to an own page, and to the landing page without a target", async () => {
     const cookies = await signedIn();
     const own = await middleware(request(login("/invites", "redirectTo"), cookies));
     expect(own.headers.get("location")).toBe("https://id.cotoaga.ai/invites");
     const plain = await middleware(request("/login", cookies));
-    expect(plain.headers.get("location")).toBe("https://id.cotoaga.ai/account");
+    expect(plain.headers.get("location")).toBe("https://id.cotoaga.ai/khaos");
+    getUser.mockResolvedValue({ data: { user: { email: ROOT_EMAIL } } });
+    const root = await middleware(request("/login", cookies));
+    expect(root.headers.get("location")).toBe("https://id.cotoaga.ai/admin/users");
   });
 
   it.each([
@@ -127,7 +132,7 @@ describe("middleware return trip from /login", () => {
   ])("lands on our own page for %j", async (hostile) => {
     for (const param of ["redirect_to", "redirectTo"]) {
       const res = await middleware(request(login(hostile, param), await signedIn()));
-      expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/account");
+      expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/khaos");
     }
   });
 
@@ -183,6 +188,57 @@ describe("middleware return trip from /login", () => {
     expect(res.headers.get("location")).toBe(
       "https://id.cotoaga.ai/login?expired=1&redirectTo=%2Freview%3Ftoken%3Dabc",
     );
+  });
+});
+
+describe("middleware visitor hour", () => {
+  const visit = async (minutesAgo: number) => ({
+    [VISITOR_COOKIE]: await mintVisit(Math.floor(Date.now() / 1000) - minutesAgo * 60),
+  });
+
+  beforeEach(() => {
+    getUser.mockResolvedValue({ data: { user: null } });
+  });
+
+  it.each(["/khaos", "/", "/request"])("renews a visit after 59 idle minutes on %s", async (path) => {
+    const cookies = await visit(59);
+    const res = await middleware(request(path, cookies));
+    expect(res.headers.get("location")).toBeNull();
+    const renewed = res.cookies.get(VISITOR_COOKIE)!;
+    expect(renewed.value).not.toBe(cookies[VISITOR_COOKIE]);
+    expect(await readVisit(renewed.value)).toBe("live");
+    expect(renewed).toMatchObject({ httpOnly: true, path: "/" });
+    expect(renewed.domain).toBeUndefined();
+  });
+
+  it("sends a visitor back to the front door after 61 idle minutes, and says so", async () => {
+    const res = await middleware(request("/khaos", await visit(61)));
+    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/?away=1#enter");
+    expect(res.headers.getSetCookie()).toEqual([
+      expect.stringMatching(new RegExp(`^${VISITOR_COOKIE}=;.*1970`)),
+    ]);
+  });
+
+  it("sends anyone without a visit to the front door, without the notice", async () => {
+    const none = await middleware(request("/khaos"));
+    expect(none.headers.get("location")).toBe("https://id.cotoaga.ai/");
+    const forged = await middleware(request("/khaos", { [VISITOR_COOKIE]: "forged" }));
+    expect(forged.headers.get("location")).toBe("https://id.cotoaga.ai/");
+  });
+
+  it("does not open protected pages to a visitor", async () => {
+    const res = await middleware(request("/account", await visit(1)));
+    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/login?redirectTo=%2Faccount");
+  });
+
+  it("ends the visit once the person is signed in, and never renews it", async () => {
+    getUser.mockResolvedValue({ data: { user: { id: "u1" } } });
+    const { token } = await mintSessionDeadline("1d");
+    const res = await middleware(
+      request("/khaos", { [SESSION_DEADLINE_COOKIE]: token, ...(await visit(1)) }),
+    );
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.cookies.get(VISITOR_COOKIE)?.value).toBe("");
   });
 });
 

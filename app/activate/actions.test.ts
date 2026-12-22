@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe("setCredentialsAction — invite purpose", () => {
-  it("sets password + name/surname, signs in, and lands on /account", async () => {
+  it("sets password + name/surname, signs in, and lands on /khaos", async () => {
     const token = await mintActionToken({ sub: "user-1", purpose: "invite" }, 60);
     getUserById.mockResolvedValue({
       data: {
@@ -96,7 +96,7 @@ describe("setCredentialsAction — invite purpose", () => {
     expect(mintAndSetSessionDeadlineCookie).toHaveBeenCalledWith(
       expect.objectContaining({ app_metadata: expect.objectContaining({ tier: "guest" }) }),
     );
-    expect(target).toBe("/account");
+    expect(target).toBe("/khaos");
   });
 
   it("rejects when the invite was already consumed", async () => {
@@ -145,7 +145,7 @@ describe("setCredentialsAction — activate_visitor purpose", () => {
         app_metadata: { source: "requested", tier: "guest" },
       }),
     );
-    expect(target).toBe("/account");
+    expect(target).toBe("/khaos");
   });
 });
 

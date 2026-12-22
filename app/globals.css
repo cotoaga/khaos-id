@@ -33,6 +33,22 @@
   --danger: #EF4444;
 }
 
+/* The monad's own colours, for the pages around it (COT-385). */
+.night {
+  --bg-primary: #07070c;
+  --bg-card: #07070c;
+  --cta: #c8a050;
+  --accent: #dcb964;
+  --hero: #c8a050;
+  --text-primary: #d4cfc6;
+  --text-secondary: color-mix(in srgb, #d4cfc6 70%, transparent);
+  --info: #dcb964;
+  --link: #c8a050;
+  --border: color-mix(in srgb, #c8a050 30%, transparent);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
 @theme inline {
   --color-bg-primary: var(--bg-primary);
   --color-bg-card: var(--bg-card);

@@ -4,7 +4,8 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { FORWARDED_COOKIE, forwardedCookieOptions, returnTarget } from "@/lib/return-target";
-import { accountTier } from "@/lib/tier";
+import { accountTier, landingPath } from "@/lib/tier";
+import { mintVisit, VISITOR_COOKIE, visitorCookieOptions } from "@/lib/visitor";
 import {
   mintAndSetSessionDeadlineCookie,
   SESSION_LIFETIME_PREFS,
@@ -62,7 +63,12 @@ export async function loginAction(formData: FormData): Promise<void> {
   if (error) bounceWithError("/login", error.message, returnTo);
   await mintAndSetSessionDeadlineCookie(data.user);
   (await cookies()).set(FORWARDED_COOKIE, "1", forwardedCookieOptions());
-  redirect(returnTo ?? "/account");
+  redirect(returnTo ?? landingPath(data.user));
+}
+
+export async function lookAroundAction(): Promise<void> {
+  (await cookies()).set(VISITOR_COOKIE, await mintVisit(), visitorCookieOptions());
+  redirect("/khaos");
 }
 
 export async function logoutAction(): Promise<void> {
@@ -97,10 +103,10 @@ export async function updatePasswordAction(formData: FormData): Promise<void> {
     bounceWithError("/reset/confirm", "Password must be at least 6 characters.");
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password });
+  const { data, error } = await supabase.auth.updateUser({ password });
 
   if (error) bounceWithError("/reset/confirm", error.message);
-  redirect("/account");
+  redirect(landingPath(data.user));
 }
 
 export interface SessionLifetimeState {
