@@ -34,6 +34,12 @@ const LAYERS: Layer[] = (
 const TRAIL_LIFETIME = 0.25;
 const PARTICLE_COUNT = 200;
 
+// The scroll hint (COT-385): particles per second that leave their orbit and
+// fall, by seconds on the page.
+function fallRate(seconds: number): number {
+  return seconds < 3 ? 0 : seconds < 6 ? 3 : seconds < 9 ? 9 : 24;
+}
+
 export default function MonadField() {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -87,7 +93,17 @@ export default function MonadField() {
       phase: Math.random() * Math.PI * 2,
       brightness: 0.2 + Math.random() * 0.5,
       orbitEcc: 0.8 + Math.random() * 0.4,
+      release: false,
+      fall: null as { x: number; y: number; vy: number } | null,
+      back: 1,
     }));
+
+    const hint = { clock: 0, due: 0, stopped: window.scrollY > 0 };
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    let lastTs = 0;
+    const onScroll = () => {
+      hint.stopped = true;
+    };
 
     const updateMouseFromClient = (cx_: number, cy_: number) => {
       const rect = container.getBoundingClientRect();
@@ -110,6 +126,7 @@ export default function MonadField() {
     container.addEventListener("touchmove", onTouch, { passive: true });
     container.addEventListener("touchstart", onTouch, { passive: true });
     window.addEventListener("resize", resize);
+    window.addEventListener("scroll", onScroll, { passive: true });
 
     const setLabel = (
       planet: string | null,
@@ -244,7 +261,35 @@ export default function MonadField() {
       ctx.fillStyle = `rgba(230, 200, 120, ${0.8 + pointPull * 0.2})`;
       ctx.fill();
 
+      // Elapsed time, not frames: a 120 Hz screen must not show twice as many.
+      const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
+      lastTs = ts;
+      hint.clock += dt;
+      if (!hint.stopped && !reducedMotion?.matches) {
+        hint.due += fallRate(hint.clock) * dt;
+        for (; hint.due >= 1; hint.due--) {
+          const p = particles[Math.floor(Math.random() * particles.length)];
+          if (!p.fall) p.release = true;
+        }
+      }
+
       for (const p of particles) {
+        if (p.fall) {
+          const f = p.fall;
+          f.vy += H * 0.32 * dt;
+          f.y += f.vy * dt;
+          f.x += (cx - f.x) * 0.55 * dt;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, Math.max(1.1, p.size * 1.25), 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(236, 205, 130, 0.9)";
+          ctx.fill();
+          if (f.y > H + 8) {
+            p.fall = null;
+            p.back = 0;
+          }
+          continue;
+        }
+        p.back = Math.min(1, p.back + dt / 2);
         p.angle += p.speed;
         const wobble = Math.sin(t * 0.4 + p.phase) * 15;
         const d = p.dist + wobble;
@@ -252,8 +297,12 @@ export default function MonadField() {
         const ed = d * (1 - pull * 0.5);
         const px = ox + Math.cos(p.angle) * ed * p.orbitEcc;
         const py = oy + Math.sin(p.angle) * ed;
+        if (p.release) {
+          p.release = false;
+          p.fall = { x: px, y: py, vy: 0 };
+        }
         const fade = Math.max(0, Math.min(1, ed / (baseRadius * 4)));
-        const alpha = p.brightness * (1 - fade * 0.7) * (0.7 + 0.3 * Math.sin(t * 2 + p.phase));
+        const alpha = p.brightness * (1 - fade * 0.7) * (0.7 + 0.3 * Math.sin(t * 2 + p.phase)) * p.back;
         ctx.beginPath();
         ctx.arc(px, py, p.size, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(200, 170, 100, ${alpha})`;
@@ -314,13 +363,14 @@ export default function MonadField() {
       container.removeEventListener("touchmove", onTouch);
       container.removeEventListener("touchstart", onTouch);
       window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", onScroll);
     };
   }, []);
 
   return (
     <div
       ref={containerRef}
-      className="relative h-screen w-full overflow-hidden bg-[#07070c] text-[#d4cfc6]"
+      className="relative h-svh w-full overflow-hidden bg-[#07070c] text-[#d4cfc6]"
       style={{ fontFamily: "var(--font-cormorant), Georgia, serif" }}
     >
       <canvas
@@ -386,6 +436,18 @@ export default function MonadField() {
             das Unteilbare
           </div>
         </div>
+      </div>
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 bottom-0 hidden h-px bg-[#c8a050] motion-reduce:block"
+      />
+      <div className="absolute inset-x-0 bottom-6 text-center">
+        <a
+          href="#enter"
+          className="sr-only text-[#c8a050] outline-[#c8a050] focus:not-sr-only focus:px-3 focus:py-2 focus:outline-2"
+        >
+          Sign in · Look around
+        </a>
       </div>
     </div>
   );

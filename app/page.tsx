@@ -38,6 +38,7 @@ export default async function Home() {
       <script defer src="https://khaos-pluto.cotoaga.ai/hastings.js"></script>
       <MonadField />
       <section
+        id="enter"
         className="flex flex-col items-center justify-center gap-8 px-6 py-24 sm:flex-row sm:gap-16"
         style={{ fontFamily: "var(--font-jetbrains), monospace" }}
       >
