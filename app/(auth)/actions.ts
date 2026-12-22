@@ -96,17 +96,19 @@ export async function requestPasswordResetAction(
 }
 
 export async function updatePasswordAction(formData: FormData): Promise<void> {
+  const fromAccount = formData.get("from") === "account";
+  const form = fromAccount ? "/account" : "/reset/confirm";
   const password = readPassword(formData);
   if (!password)
-    bounceWithError("/reset/confirm", "A new password is required.");
+    bounceWithError(form, "A new password is required.");
   if (password.length < 6)
-    bounceWithError("/reset/confirm", "Password must be at least 6 characters.");
+    bounceWithError(form, "Password must be at least 6 characters.");
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.updateUser({ password });
 
-  if (error) bounceWithError("/reset/confirm", error.message);
-  redirect(landingPath(data.user));
+  if (error) bounceWithError(form, error.message);
+  redirect(fromAccount ? "/account?passwordUpdated=1" : landingPath(data.user));
 }
 
 export interface SessionLifetimeState {

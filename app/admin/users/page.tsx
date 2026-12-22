@@ -14,6 +14,7 @@ import {
   purgeUserAction,
 } from "./actions";
 
+import { TokenDetails } from "./TokenDetails";
 import { ROOT_EMAIL } from "@/lib/root";
 import { accountTier } from "@/lib/tier";
 
@@ -191,9 +192,13 @@ export default async function AdminUsersPage({
         </table>
       </section>
 
-      <Link href="/account" className="text-sm text-link underline">
-        ← Account
-      </Link>
+      <TokenDetails />
+
+      <nav className="flex gap-6 text-sm text-link underline">
+        <Link href="/invites">Guest invites</Link>
+        <Link href="/khaos">KHAOS</Link>
+        <Link href="/account">Account</Link>
+      </nav>
     </main>
   );
 }

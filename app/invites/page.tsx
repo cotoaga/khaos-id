@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireRootSession } from "@/lib/root-guard";
+import { requireRootOr404 } from "@/lib/root-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   inviteGuestAction,
@@ -35,7 +35,7 @@ export default async function InvitesPage({
     revoked?: string;
   }>;
 }) {
-  await requireRootSession("/invites");
+  await requireRootOr404();
   const { error, invited, resent, revoked } = await searchParams;
   const pending = await listPendingInvites();
 
@@ -122,8 +122,8 @@ export default async function InvitesPage({
         )}
       </section>
 
-      <Link href="/account" className="text-sm text-link underline">
-        ← Account
+      <Link href="/admin/users" className="text-sm text-link underline">
+        ← Users
       </Link>
     </main>
   );

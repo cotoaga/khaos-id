@@ -344,6 +344,14 @@ describe("updatePasswordAction", () => {
     );
   });
 
+  it("stays on /account when the change was made there", async () => {
+    updateUser.mockResolvedValueOnce({ data: {}, error: null });
+    const change = (password: string) =>
+      captureRedirect(updatePasswordAction(fd({ password, from: "account" })));
+    expect(await change("pw-abc-123")).toBe("/account?passwordUpdated=1");
+    expect(await change("short")).toMatch(/^\/account\?error=/);
+  });
+
   it("rejects short password before hitting Supabase", async () => {
     const target = await captureRedirect(
       updatePasswordAction(fd({ password: "short" })),

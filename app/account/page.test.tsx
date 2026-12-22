@@ -29,6 +29,17 @@ beforeEach(() => {
   getUser.mockReset();
 });
 
+describe("account page — for guests and users", () => {
+  it.each(["guest", "user"])("offers a %s name, email and password, and no token details", async (tier) => {
+    getUser.mockResolvedValue({ data: { user: { app_metadata: { tier }, user_metadata: {} } } });
+    const page = await html();
+    for (const name of ["name", "surname", "email", "password"]) {
+      expect(page).toContain(`name="${name}"`);
+    }
+    expect(page).not.toMatch(/claims|JWKS|Signature|pluto|\/admin|\/invites/i);
+  });
+});
+
 describe("account page — session lifetime", () => {
   it("shows the stored preference after a reload, not the token's old one", async () => {
     getUser.mockResolvedValue({
@@ -39,7 +50,7 @@ describe("account page — session lifetime", () => {
     expect(await html()).toMatch(/<option[^>]*value="1h"[^>]*selected=""/);
   });
 
-  it("shows a guest no menu", async () => {
+  it("shows a guest no session lifetime", async () => {
     getUser.mockResolvedValue({
       data: {
         user: { app_metadata: { tier: "guest" }, user_metadata: { session_lifetime_pref: "7d" } },
@@ -47,6 +58,6 @@ describe("account page — session lifetime", () => {
     });
     const page = await html();
     expect(page).not.toContain("<select");
-    expect(page).toContain("Guest sessions last 1 day.");
+    expect(page).not.toContain("Session lifetime");
   });
 });
