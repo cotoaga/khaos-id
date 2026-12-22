@@ -49,7 +49,8 @@ async function requestOrigin(): Promise<string> {
   return `${proto}://${host}`;
 }
 
-export async function loginAction(formData: FormData): Promise<void> {
+// Signs in and returns where to go next; every failure redirects to /login.
+async function signIn(formData: FormData): Promise<string> {
   const returnTo = returnTarget(formData.get("redirect_to"), null);
   const creds = readCredentials(formData);
   if (!creds) bounceWithError("/login", "Email and password are required.", returnTo);
@@ -63,7 +64,16 @@ export async function loginAction(formData: FormData): Promise<void> {
   if (error) bounceWithError("/login", error.message, returnTo);
   await mintAndSetSessionDeadlineCookie(data.user);
   (await cookies()).set(FORWARDED_COOKIE, "1", forwardedCookieOptions());
-  redirect(returnTo ?? landingPath(data.user));
+  return returnTo ?? landingPath(data.user);
+}
+
+export async function loginAction(formData: FormData): Promise<void> {
+  redirect(await signIn(formData));
+}
+
+// For the browser that plays the portal warp before it goes there itself.
+export async function loginForWarpAction(formData: FormData): Promise<string> {
+  return signIn(formData);
 }
 
 export async function lookAroundAction(): Promise<void> {

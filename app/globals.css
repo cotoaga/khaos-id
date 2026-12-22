@@ -45,9 +45,9 @@
   --info: #dcb964;
   --link: #c8a050;
   --border: color-mix(in srgb, #c8a050 30%, transparent);
-  background: var(--bg-primary);
   color: var(--text-primary);
 }
+body:has(.night) { background: #07070c; }
 
 @theme inline {
   --color-bg-primary: var(--bg-primary);

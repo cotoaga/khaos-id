@@ -4,9 +4,11 @@ import { FORWARDED_COOKIE } from "@/lib/return-target";
 
 const getSession = vi.fn();
 let marker = false;
+let action = false;
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({ has: (name: string) => marker && name === FORWARDED_COOKIE }),
+  headers: async () => ({ has: (name: string) => action && name === "next-action" }),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getSession } }) }));
 
@@ -18,6 +20,7 @@ const PLUTO = "https://khaos-pluto.cotoaga.ai/systems";
 
 beforeEach(() => {
   marker = false;
+  action = false;
   getSession.mockReset().mockResolvedValue({ data: { session: null } });
 });
 
@@ -39,6 +42,12 @@ describe("login page", () => {
     const page = await html({ redirect_to: PLUTO });
     expect(page).toContain("already signed in");
     expect(page).toContain(`href="${PLUTO}"`);
+  });
+
+  it("stays quiet when it re-renders under the warp", async () => {
+    marker = action = true;
+    getSession.mockResolvedValue({ data: { session: {} } });
+    expect(await html({})).not.toContain("already signed in");
   });
 
   it("does not touch the session without the marker, and survives a broken cookie with it", async () => {

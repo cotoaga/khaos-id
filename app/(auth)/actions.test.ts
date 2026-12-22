@@ -39,6 +39,7 @@ process.env.SESSION_DEADLINE_SECRET = "test-secret-do-not-use-in-prod";
 
 const {
   loginAction,
+  loginForWarpAction,
   lookAroundAction,
   logoutAction,
   requestPasswordResetAction,
@@ -202,6 +203,24 @@ describe("loginAction", () => {
     );
     expect(target).toMatch(/^\/login\?error=/);
     expect(signInWithPassword).not.toHaveBeenCalled();
+  });
+});
+
+describe("loginForWarpAction", () => {
+  it("returns the server's choice of target, with the session already set", async () => {
+    signInWithPassword.mockResolvedValue({ data: { user: {} }, error: null });
+    const go = (redirect_to: string) =>
+      loginForWarpAction(fd({ email: "a@b.com", password: "x", redirect_to }));
+    expect(await go("/invites")).toBe("/invites");
+    expect(await go("https://evil.example")).toBe("/khaos");
+    expect(cookieSet).toHaveBeenCalledWith(SESSION_DEADLINE_COOKIE, expect.any(String), expect.anything());
+  });
+
+  it("bounces a wrong password like the plain form", async () => {
+    signInWithPassword.mockResolvedValue({ error: { message: "nope" } });
+    const target = await captureRedirect(loginForWarpAction(fd({ email: "a@b.com", password: "x" })));
+    expect(target).toBe("/login?error=nope");
+    expect(cookieSet).not.toHaveBeenCalled();
   });
 });
 
