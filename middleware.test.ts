@@ -22,6 +22,7 @@ const { middleware } = await import("@/middleware");
 const { mintSessionDeadline, SESSION_DEADLINE_COOKIE } = await import(
   "@/lib/session-deadline"
 );
+const { FORWARDED_COOKIE } = await import("@/lib/return-target");
 
 function request(pathname: string, cookies: Record<string, string> = {}) {
   const cookieHeader = Object.entries(cookies)
@@ -60,7 +61,7 @@ describe("middleware", () => {
     getUser.mockResolvedValue({ data: { user: { id: "u1" } } });
     const res = await middleware(request("/account"));
     expect(signOut).toHaveBeenCalledOnce();
-    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/login?expired=1");
+    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/login?expired=1&redirectTo=%2Faccount");
   });
 
   it("signs out and redirects when the deadline cookie is tampered", async () => {
@@ -70,7 +71,7 @@ describe("middleware", () => {
       request("/account", { [SESSION_DEADLINE_COOKIE]: `${token}x` }),
     );
     expect(signOut).toHaveBeenCalledOnce();
-    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/login?expired=1");
+    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/login?expired=1&redirectTo=%2Faccount");
   });
 
   it("signs out and redirects when the deadline has passed", async () => {
@@ -81,7 +82,7 @@ describe("middleware", () => {
       request("/account", { [SESSION_DEADLINE_COOKIE]: token }),
     );
     expect(signOut).toHaveBeenCalledOnce();
-    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/login?expired=1");
+    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/login?expired=1&redirectTo=%2Faccount");
   });
 
   it("does not enforce the deadline on /logout", async () => {
@@ -91,11 +92,105 @@ describe("middleware", () => {
   });
 });
 
+describe("middleware return trip from /login", () => {
+  const PLUTO = "https://khaos-pluto.cotoaga.ai/systems?tab=1";
+  const login = (target: string, param = "redirect_to") =>
+    `/login?${param}=${encodeURIComponent(target)}`;
+
+  async function signedIn(extra: Record<string, string> = {}) {
+    getUser.mockResolvedValue({ data: { user: { id: "u1" } } });
+    const { token } = await mintSessionDeadline("1d");
+    return { [SESSION_DEADLINE_COOKIE]: token, ...extra };
+  }
+
+  it("forwards a signed-in person to an allowed sibling", async () => {
+    const res = await middleware(request(login(PLUTO), await signedIn()));
+    expect(res.headers.get("location")).toBe(PLUTO);
+  });
+
+  it("forwards to an own page, and to /account without a target", async () => {
+    const cookies = await signedIn();
+    const own = await middleware(request(login("/invites", "redirectTo"), cookies));
+    expect(own.headers.get("location")).toBe("https://id.cotoaga.ai/invites");
+    const plain = await middleware(request("/login", cookies));
+    expect(plain.headers.get("location")).toBe("https://id.cotoaga.ai/account");
+  });
+
+  it.each([
+    "https://evil.example",
+    "//evil.example",
+    "https://id.cotoaga.ai.evil.example",
+    "javascript:alert(1)",
+    "/\\evil.example",
+    "\\\\evil.example",
+    "/.//evil.example",
+  ])("lands on our own page for %j", async (hostile) => {
+    for (const param of ["redirect_to", "redirectTo"]) {
+      const res = await middleware(request(login(hostile, param), await signedIn()));
+      expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/account");
+    }
+  });
+
+  it("shows a page on the second arrival instead of looping", async () => {
+    const cookies = await signedIn();
+    const first = await middleware(request(login(PLUTO), cookies));
+    const marker = first.cookies.get(FORWARDED_COOKIE);
+    expect(marker).toMatchObject({ httpOnly: true, path: "/login", maxAge: 60 });
+
+    // A refusing sibling may come back with a different address of its own.
+    const second = await middleware(
+      request(login("https://khaos-pluto.cotoaga.ai/other"), {
+        ...cookies,
+        [FORWARDED_COOKIE]: marker!.value,
+      }),
+    );
+    expect(second.headers.get("location")).toBeNull();
+  });
+
+  it("does not forward without a session, or with an expired deadline", async () => {
+    getUser.mockResolvedValue({ data: { user: null } });
+    const anonymous = await middleware(request(login(PLUTO)));
+    expect(anonymous.headers.get("location")).toBeNull();
+
+    getUser.mockResolvedValue({ data: { user: { id: "u1" } } });
+    const expired = await middleware(request(login(PLUTO)));
+    const url = new URL(expired.headers.get("location")!);
+    expect(url.origin + url.pathname).toBe("https://id.cotoaga.ai/login");
+    expect(url.searchParams.get("expired")).toBe("1");
+    expect(url.searchParams.get("redirect_to")).toBe(PLUTO);
+  });
+
+  it("leaves the login form's POST and error pages alone", async () => {
+    const cookies = await signedIn();
+    const get = request(login(PLUTO), cookies);
+    const post = await middleware(new NextRequest(get.url, { method: "POST", headers: get.headers }));
+    expect(post.headers.get("location")).toBeNull();
+    const error = await middleware(request("/login?error=nope", cookies));
+    expect(error.headers.get("location")).toBeNull();
+  });
+
+  it("keeps the query of a protected page inside redirectTo", async () => {
+    getUser.mockResolvedValue({ data: { user: null } });
+    const res = await middleware(request("/review?token=abc"));
+    expect(res.headers.get("location")).toBe(
+      "https://id.cotoaga.ai/login?redirectTo=%2Freview%3Ftoken%3Dabc",
+    );
+  });
+
+  it("keeps a protected page as the target when the deadline has passed", async () => {
+    getUser.mockResolvedValue({ data: { user: { id: "u1" } } });
+    const res = await middleware(request("/review?token=abc"));
+    expect(res.headers.get("location")).toBe(
+      "https://id.cotoaga.ai/login?expired=1&redirectTo=%2Freview%3Ftoken%3Dabc",
+    );
+  });
+});
+
 describe("middleware cookie scopes (real @supabase/ssr, faked auth server)", () => {
   const SESSION = "sb-testref-auth-token";
   const authCalls: string[] = [];
 
-  function sessionValue(kind: "fresh" | "dead") {
+  function sessionValue(kind: "fresh" | "dead" | "refreshable") {
     const expiresAt = kind === "fresh" ? Math.floor(Date.now() / 1000) + 3600 : 1;
     const session = {
       access_token: `${kind}.access.token`,
@@ -140,6 +235,15 @@ describe("middleware cookie scopes (real @supabase/ssr, faked auth server)", () 
       const url = new URL(input instanceof Request ? input.url : input);
       authCalls.push(url.pathname + url.search);
       if (url.pathname === "/auth/v1/logout") return new Response(null, { status: 204 });
+      if (url.search === "?grant_type=refresh_token" && String(init?.body).includes("refreshable-refresh")) {
+        return Response.json({
+          access_token: "fresh.access.token",
+          refresh_token: "next-refresh",
+          expires_in: 3600,
+          token_type: "bearer",
+          user: { id: "u1" },
+        });
+      }
       const bearer = new Headers(init?.headers).get("authorization");
       if (url.pathname === "/auth/v1/user" && bearer === "Bearer fresh.access.token") {
         return Response.json({ id: "u1" });
@@ -223,6 +327,24 @@ describe("middleware cookie scopes (real @supabase/ssr, faked auth server)", () 
     expect(expired(res, "host-only")).toEqual([SESSION]);
   });
 
+  it("refreshes an expired token and carries it on the forward to the sibling", async () => {
+    const target = "https://khaos-pluto.cotoaga.ai/systems";
+    const res = await send(
+      `/login?redirect_to=${encodeURIComponent(target)}`,
+      `${SESSION}=${sessionValue("refreshable")}`,
+      await validDeadline(),
+    );
+    expect(res.headers.get("location")).toBe(target);
+    const cookies = res.headers.getSetCookie();
+    const session = cookies.find((c) => c.startsWith(`${SESSION}=base64-`))!;
+    expect(session).toMatch(/domain=\.cotoaga\.ai/i);
+    expect(Buffer.from(session.split(";")[0].split("base64-")[1], "base64url").toString()).toContain(
+      "next-refresh",
+    );
+    expect(cookies.some((c) => c.startsWith(`${FORWARDED_COOKIE}=`))).toBe(true);
+    expect(expired(res, "host-only")).toEqual([]);
+  });
+
   it("carries the expiries on the redirect to /login", async () => {
     const res = await send("/invites", `${SESSION}=${sessionValue("dead")}`);
     expect(res.headers.get("location")).toBe(
@@ -238,7 +360,7 @@ describe("middleware cookie scopes (real @supabase/ssr, faked auth server)", () 
       `${SESSION}=${sessionValue("fresh")}`,
       `${SESSION_DEADLINE_COOKIE}=stale`,
     );
-    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/login?expired=1");
+    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/login?expired=1&redirectTo=%2Faccount");
     expect(authCalls).toContain("/auth/v1/logout?scope=local");
     expect(expired(res, "domain")).toEqual([SESSION]);
     expect(expired(res, "host-only")).toEqual([SESSION_DEADLINE_COOKIE]);

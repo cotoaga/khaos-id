@@ -44,6 +44,7 @@ const {
   updateSessionLifetimePrefAction,
 } = await import("@/app/(auth)/actions");
 const { SESSION_DEADLINE_COOKIE, verifySessionDeadline } = await import("@/lib/session-deadline");
+const { FORWARDED_COOKIE } = await import("@/lib/return-target");
 
 function fd(values: Record<string, string>): FormData {
   const f = new FormData();
@@ -150,6 +151,38 @@ describe("loginAction", () => {
       "/login?error=" + encodeURIComponent("Invalid login credentials"),
     );
     expect(cookieSet).not.toHaveBeenCalled();
+  });
+
+  it("returns to an allowed sibling and marks the forward", async () => {
+    signInWithPassword.mockResolvedValue({ data: { user: {} }, error: null });
+    const redirect_to = "https://khaos-pluto.cotoaga.ai/systems?tab=1";
+    const target = await captureRedirect(
+      loginAction(fd({ email: "a@b.com", password: "secret-123", redirect_to })),
+    );
+    expect(target).toBe(redirect_to);
+    expect(cookieSet).toHaveBeenCalledWith(FORWARDED_COOKIE, "1", expect.anything());
+  });
+
+  it.each([
+    "https://evil.example",
+    "//evil.example",
+    "https://id.cotoaga.ai.evil.example",
+    "javascript:alert(1)",
+    "/\\evil.example",
+  ])("lands on /account for the hostile target %j", async (redirect_to) => {
+    signInWithPassword.mockResolvedValue({ data: { user: {} }, error: null });
+    const target = await captureRedirect(
+      loginAction(fd({ email: "a@b.com", password: "secret-123", redirect_to })),
+    );
+    expect(target).toBe("/account");
+  });
+
+  it("carries the target through a failed attempt, and drops a hostile one", async () => {
+    signInWithPassword.mockResolvedValue({ error: { message: "nope" } });
+    const attempt = (redirect_to: string) =>
+      captureRedirect(loginAction(fd({ email: "a@b.com", password: "x", redirect_to })));
+    expect(await attempt("/invites")).toBe("/login?error=nope&redirect_to=%2Finvites");
+    expect(await attempt("//evil.example")).toBe("/login?error=nope");
   });
 
   it("rejects missing password before hitting Supabase", async () => {

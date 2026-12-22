@@ -1,8 +1,9 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { FORWARDED_COOKIE, forwardedCookieOptions, returnTarget } from "@/lib/return-target";
 import { accountTier } from "@/lib/tier";
 import {
   mintAndSetSessionDeadlineCookie,
@@ -35,8 +36,9 @@ function readPassword(formData: FormData): string | null {
   return password;
 }
 
-function bounceWithError(target: string, error: string): never {
-  redirect(`${target}?error=${encodeURIComponent(error)}`);
+function bounceWithError(target: string, error: string, returnTo: string | null = null): never {
+  const back = returnTo ? `&redirect_to=${encodeURIComponent(returnTo)}` : "";
+  redirect(`${target}?error=${encodeURIComponent(error)}${back}`);
 }
 
 async function requestOrigin(): Promise<string> {
@@ -47,8 +49,9 @@ async function requestOrigin(): Promise<string> {
 }
 
 export async function loginAction(formData: FormData): Promise<void> {
+  const returnTo = returnTarget(formData.get("redirect_to"), null);
   const creds = readCredentials(formData);
-  if (!creds) bounceWithError("/login", "Email and password are required.");
+  if (!creds) bounceWithError("/login", "Email and password are required.", returnTo);
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -56,9 +59,10 @@ export async function loginAction(formData: FormData): Promise<void> {
     password: creds.password,
   });
 
-  if (error) bounceWithError("/login", error.message);
+  if (error) bounceWithError("/login", error.message, returnTo);
   await mintAndSetSessionDeadlineCookie(data.user);
-  redirect("/account");
+  (await cookies()).set(FORWARDED_COOKIE, "1", forwardedCookieOptions());
+  redirect(returnTo ?? "/account");
 }
 
 export async function logoutAction(): Promise<void> {

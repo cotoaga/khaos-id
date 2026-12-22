@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+import { FORWARDED_COOKIE, forwardedCookieOptions, returnTarget } from "@/lib/return-target";
 import { SESSION_DEADLINE_COOKIE, safeVerifySessionDeadline } from "@/lib/session-deadline";
 import { staleHostOnlyExpiries } from "@/lib/stale-cookies";
 
@@ -64,7 +65,7 @@ export async function middleware(request: NextRequest) {
     return target;
   };
 
-  const { pathname } = request.nextUrl;
+  const { pathname, search, searchParams } = request.nextUrl;
   const isProtected = PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(prefix + "/"),
   );
@@ -72,7 +73,8 @@ export async function middleware(request: NextRequest) {
   if (isProtected && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.searchParams.set("redirectTo", pathname);
+    url.search = "";
+    url.searchParams.set("redirectTo", pathname + search);
     return finish(NextResponse.redirect(url));
   }
 
@@ -81,8 +83,26 @@ export async function middleware(request: NextRequest) {
     await supabase.auth.signOut({ scope: "local" });
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    if (pathname !== "/login") url.search = "";
     url.searchParams.set("expired", "1");
+    if (isProtected) url.searchParams.set("redirectTo", pathname + search);
     return finish(NextResponse.redirect(url));
+  }
+
+  // Session and deadline are both confirmed here, so no password is needed.
+  // GET only: the login form itself POSTs to this path.
+  if (
+    user &&
+    pathname === "/login" &&
+    request.method === "GET" &&
+    !searchParams.has("error") &&
+    !request.cookies.has(FORWARDED_COOKIE)
+  ) {
+    const target =
+      returnTarget(searchParams.get("redirect_to"), searchParams.get("redirectTo")) ?? "/account";
+    const forward = NextResponse.redirect(new URL(target, request.url));
+    forward.cookies.set(FORWARDED_COOKIE, "1", forwardedCookieOptions());
+    return finish(forward);
   }
 
   return finish(response);
