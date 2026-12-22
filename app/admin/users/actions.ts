@@ -12,6 +12,7 @@ import { resendGuestInvite, revokeGuestInvite } from "@/lib/guest-invite";
 // Hardwired root identity (COT-150) — mirrors the custom_access_token_hook
 // migration. Root's tier and login are never touched from this dashboard.
 import { ROOT_EMAIL } from "@/lib/root";
+import { accountTier } from "@/lib/tier";
 
 async function requestOrigin(): Promise<string> {
   const h = await headers();
@@ -29,7 +30,7 @@ function bounce(error: string): never {
   redirect(`/admin/users?error=${encodeURIComponent(error)}`);
 }
 
-export async function upgradeToGuestAction(formData: FormData): Promise<void> {
+export async function upgradeToUserAction(formData: FormData): Promise<void> {
   await requireRootOr404();
   const userId = readUserId(formData);
 
@@ -37,19 +38,19 @@ export async function upgradeToGuestAction(formData: FormData): Promise<void> {
   const { data, error } = await admin.auth.admin.getUserById(userId);
   if (error || !data.user) bounce("User not found.");
   if (data.user.email === ROOT_EMAIL) bounce("Cannot change root's tier.");
-  if (data.user.app_metadata?.tier !== "visitor") {
-    bounce("Only a visitor can be upgraded to guest.");
+  if (accountTier(data.user) !== "guest") {
+    bounce("Only a guest can be upgraded to user.");
   }
 
   const { error: updateError } = await admin.auth.admin.updateUserById(userId, {
-    app_metadata: { ...data.user.app_metadata, tier: "guest" },
+    app_metadata: { ...data.user.app_metadata, tier: "user" },
   });
   if (updateError) bounce("Could not upgrade this account.");
 
   redirect("/admin/users?upgraded=1");
 }
 
-export async function downgradeToVisitorAction(formData: FormData): Promise<void> {
+export async function downgradeToGuestAction(formData: FormData): Promise<void> {
   await requireRootOr404();
   const userId = readUserId(formData);
 
@@ -57,12 +58,12 @@ export async function downgradeToVisitorAction(formData: FormData): Promise<void
   const { data, error } = await admin.auth.admin.getUserById(userId);
   if (error || !data.user) bounce("User not found.");
   if (data.user.email === ROOT_EMAIL) bounce("Cannot change root's tier.");
-  if (data.user.app_metadata?.tier !== "guest") {
-    bounce("Only a guest can be downgraded to visitor.");
+  if (accountTier(data.user) !== "user") {
+    bounce("Only a user can be downgraded to guest.");
   }
 
   const { error: updateError } = await admin.auth.admin.updateUserById(userId, {
-    app_metadata: { ...data.user.app_metadata, tier: "visitor" },
+    app_metadata: { ...data.user.app_metadata, tier: "guest" },
   });
   if (updateError) bounce("Could not downgrade this account.");
 

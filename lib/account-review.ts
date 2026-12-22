@@ -30,7 +30,7 @@ export async function approveVisitorRequest(
   const { error: updateError } = await admin.auth.admin.updateUserById(sub, {
     app_metadata: {
       ...data.user.app_metadata,
-      tier: "visitor",
+      tier: "guest",
       status: "pending_activation",
     },
   });

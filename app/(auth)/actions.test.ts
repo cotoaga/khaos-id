@@ -4,6 +4,7 @@ const signInWithPassword = vi.fn();
 const signOut = vi.fn();
 const resetPasswordForEmail = vi.fn();
 const updateUser = vi.fn();
+const getUser = vi.fn();
 const cookieSet = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -28,6 +29,7 @@ vi.mock("@/lib/supabase/server", () => ({
       signOut,
       resetPasswordForEmail,
       updateUser,
+      getUser,
     },
   }),
 }));
@@ -41,7 +43,7 @@ const {
   updatePasswordAction,
   updateSessionLifetimePrefAction,
 } = await import("@/app/(auth)/actions");
-const { SESSION_DEADLINE_COOKIE } = await import("@/lib/session-deadline");
+const { SESSION_DEADLINE_COOKIE, verifySessionDeadline } = await import("@/lib/session-deadline");
 
 function fd(values: Record<string, string>): FormData {
   const f = new FormData();
@@ -66,13 +68,16 @@ beforeEach(() => {
   signOut.mockReset();
   resetPasswordForEmail.mockReset();
   updateUser.mockReset();
+  getUser.mockReset().mockResolvedValue({ data: { user: { app_metadata: { tier: "user" } } } });
   cookieSet.mockReset();
 });
 
 describe("loginAction", () => {
   it("redirects to /account and mints a deadline cookie from the user's preference", async () => {
     signInWithPassword.mockResolvedValue({
-      data: { user: { user_metadata: { session_lifetime_pref: "7d" } } },
+      data: {
+        user: { app_metadata: { tier: "user" }, user_metadata: { session_lifetime_pref: "7d" } },
+      },
       error: null,
     });
     const target = await captureRedirect(
@@ -87,6 +92,35 @@ describe("loginAction", () => {
       SESSION_DEADLINE_COOKIE,
       expect.any(String),
       expect.objectContaining({ maxAge: 60 * 60 * 24 * 7 }),
+    );
+  });
+
+  it("ends a user's session after 1 hour when that is the choice", async () => {
+    signInWithPassword.mockResolvedValue({
+      data: {
+        user: { app_metadata: { tier: "user" }, user_metadata: { session_lifetime_pref: "1h" } },
+      },
+      error: null,
+    });
+    await captureRedirect(loginAction(fd({ email: "a@b.com", password: "secret-123" })));
+    const [, token, options] = cookieSet.mock.calls.find(([n]) => n === SESSION_DEADLINE_COOKIE)!;
+    expect(options).toMatchObject({ maxAge: 3600 });
+    const { deadline } = await verifySessionDeadline(token);
+    expect(Math.abs(deadline - Date.now() / 1000 - 3600)).toBeLessThan(5);
+  });
+
+  it("gives a guest 1 day even with 7d in user_metadata", async () => {
+    signInWithPassword.mockResolvedValue({
+      data: {
+        user: { app_metadata: { tier: "guest" }, user_metadata: { session_lifetime_pref: "7d" } },
+      },
+      error: null,
+    });
+    await captureRedirect(loginAction(fd({ email: "a@b.com", password: "secret-123" })));
+    expect(cookieSet).toHaveBeenCalledWith(
+      SESSION_DEADLINE_COOKIE,
+      expect.any(String),
+      expect.objectContaining({ maxAge: 60 * 60 * 24 }),
     );
   });
 
@@ -134,7 +168,7 @@ describe("updateSessionLifetimePrefAction", () => {
       null,
       fd({ pref: "7d" }),
     );
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, saved: "7d" });
     expect(updateUser).toHaveBeenCalledWith({
       data: { session_lifetime_pref: "7d" },
     });
@@ -148,6 +182,26 @@ describe("updateSessionLifetimePrefAction", () => {
       fd({ pref: "30d" }),
     );
     expect(result.ok).toBe(false);
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  it.each([{ tier: "guest" }, {}, { tier: "visitor" }])(
+    "refuses an account with app_metadata %j",
+    async (app_metadata) => {
+      getUser.mockResolvedValue({ data: { user: { app_metadata } } });
+      const result = await updateSessionLifetimePrefAction(null, fd({ pref: "7d" }));
+      expect(result.ok).toBe(false);
+      expect(updateUser).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses without a session, and keeps the last saved value on failure", async () => {
+    getUser.mockResolvedValue({ data: { user: null } });
+    const result = await updateSessionLifetimePrefAction(
+      { ok: true, saved: "1h" },
+      fd({ pref: "7d" }),
+    );
+    expect(result).toMatchObject({ ok: false, saved: "1h" });
     expect(updateUser).not.toHaveBeenCalled();
   });
 

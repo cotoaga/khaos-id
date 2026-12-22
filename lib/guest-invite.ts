@@ -40,6 +40,7 @@ export async function createGuestInvite(
     password: crypto.randomUUID() + crypto.randomUUID(),
     email_confirm: false,
     app_metadata: {
+      tier: "guest",
       source: "invited",
       status: "pending_invite",
       invited_at: new Date().toISOString(),

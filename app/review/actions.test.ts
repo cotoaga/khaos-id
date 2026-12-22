@@ -62,7 +62,7 @@ beforeEach(() => {
 });
 
 describe("approveRequestAction", () => {
-  it("grants tier=visitor, sends activation mail, and redirects to done=approved", async () => {
+  it("grants tier=guest, sends activation mail, and redirects to done=approved", async () => {
     const token = await mintActionToken({ sub: "user-1", purpose: "review_request" }, 60);
     getUserById.mockResolvedValue({
       data: {
@@ -82,7 +82,7 @@ describe("approveRequestAction", () => {
     expect(updateUserById).toHaveBeenCalledWith(
       "user-1",
       expect.objectContaining({
-        app_metadata: expect.objectContaining({ tier: "visitor", status: "pending_activation" }),
+        app_metadata: expect.objectContaining({ tier: "guest", status: "pending_activation" }),
       }),
     );
     expect(sendMail).toHaveBeenCalledWith(

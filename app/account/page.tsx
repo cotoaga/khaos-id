@@ -8,6 +8,7 @@ import {
   safeVerifySessionDeadline,
   SESSION_DEADLINE_COOKIE,
 } from "@/lib/session-deadline";
+import { accountTier } from "@/lib/tier";
 import { SessionLifetimeControl } from "./SessionLifetimeControl";
 import { updateProfileAction, requestEmailChangeAction } from "./actions";
 
@@ -84,7 +85,9 @@ export default async function AccountPage({
     .sort()
     .map((key) => ({ label: key, value: formatClaim(key, claims[key]) }));
 
-  const currentPref = resolveSessionLifetimePref(claims.user_metadata);
+  // Asked fresh: the token keeps the old preference and tier until its refresh.
+  const { data: fresh } = await supabase.auth.getUser();
+  const account = fresh.user ?? session.user;
   const cookieStore = await cookies();
   const deadline = await safeVerifySessionDeadline(
     cookieStore.get(SESSION_DEADLINE_COOKIE)?.value,
@@ -254,7 +257,11 @@ export default async function AccountPage({
             : "No enforced deadline on this session — sign in again to establish one."}
         </p>
         <div className="mt-3">
-          <SessionLifetimeControl current={currentPref} />
+          {accountTier(account) === "guest" ? (
+            <p className="text-xs text-text-secondary">Guest sessions last 1 day.</p>
+          ) : (
+            <SessionLifetimeControl current={resolveSessionLifetimePref(account.user_metadata)} />
+          )}
         </div>
       </section>
 

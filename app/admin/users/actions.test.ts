@@ -38,8 +38,8 @@ vi.mock("@/lib/account-review", () => ({ approveVisitorRequest, declineVisitorRe
 vi.mock("@/lib/guest-invite", () => ({ resendGuestInvite, revokeGuestInvite }));
 
 const {
-  upgradeToGuestAction,
-  downgradeToVisitorAction,
+  upgradeToUserAction,
+  downgradeToGuestAction,
   triggerPasswordResetAction,
   disableUserAction,
   enableUserAction,
@@ -80,60 +80,50 @@ beforeEach(() => {
   revokeGuestInvite.mockReset();
 });
 
-describe("upgradeToGuestAction", () => {
-  it("upgrades a visitor to guest", async () => {
-    getUserById.mockResolvedValue({
-      data: { user: { id: "u1", email: "vis@example.com", app_metadata: { tier: "visitor" } } },
-      error: null,
-    });
+describe("upgradeToUserAction / downgradeToGuestAction", () => {
+  function stored(app_metadata: Record<string, unknown>, email = "g@example.com") {
+    getUserById.mockResolvedValue({ data: { user: { id: "u1", email, app_metadata } }, error: null });
     updateUserById.mockResolvedValue({ error: null });
-    const target = await captureRedirect(upgradeToGuestAction(fd({ userId: "u1" })));
+  }
+
+  it("makes a guest a user, and a guest again", async () => {
+    stored({ tier: "guest", source: "invited" });
+    expect(await captureRedirect(upgradeToUserAction(fd({ userId: "u1" })))).toBe(
+      "/admin/users?upgraded=1",
+    );
     expect(requireRootOr404).toHaveBeenCalled();
-    expect(updateUserById).toHaveBeenCalledWith("u1", { app_metadata: { tier: "guest" } });
-    expect(target).toBe("/admin/users?upgraded=1");
+    expect(updateUserById).toHaveBeenLastCalledWith("u1", {
+      app_metadata: { tier: "user", source: "invited" },
+    });
+
+    stored({ tier: "user", source: "invited" });
+    expect(await captureRedirect(downgradeToGuestAction(fd({ userId: "u1" })))).toBe(
+      "/admin/users?downgraded=1",
+    );
+    expect(updateUserById).toHaveBeenLastCalledWith("u1", {
+      app_metadata: { tier: "guest", source: "invited" },
+    });
   });
 
-  it("refuses to touch root", async () => {
-    getUserById.mockResolvedValue({
-      data: { user: { id: "root-1", email: "kurt@cotoaga.net", app_metadata: { tier: "root" } } },
-      error: null,
-    });
-    const target = await captureRedirect(upgradeToGuestAction(fd({ userId: "root-1" })));
-    expect(target).toMatch(/^\/admin\/users\?error=/);
-    expect(updateUserById).not.toHaveBeenCalled();
+  it("treats an account without a stored tier as the guest the list shows", async () => {
+    stored({});
+    await captureRedirect(upgradeToUserAction(fd({ userId: "u1" })));
+    expect(updateUserById).toHaveBeenCalledWith("u1", { app_metadata: { tier: "user" } });
   });
 
-  it("refuses a non-visitor", async () => {
-    getUserById.mockResolvedValue({
-      data: { user: { id: "u1", email: "g@example.com", app_metadata: { tier: "guest" } } },
-      error: null,
-    });
-    const target = await captureRedirect(upgradeToGuestAction(fd({ userId: "u1" })));
-    expect(target).toMatch(/^\/admin\/users\?error=/);
-    expect(updateUserById).not.toHaveBeenCalled();
-  });
-});
-
-describe("downgradeToVisitorAction", () => {
-  it("downgrades a guest to visitor", async () => {
-    getUserById.mockResolvedValue({
-      data: { user: { id: "u1", email: "g@example.com", app_metadata: { tier: "guest" } } },
-      error: null,
-    });
-    updateUserById.mockResolvedValue({ error: null });
-    const target = await captureRedirect(downgradeToVisitorAction(fd({ userId: "u1" })));
-    expect(updateUserById).toHaveBeenCalledWith("u1", { app_metadata: { tier: "visitor" } });
-    expect(target).toBe("/admin/users?downgraded=1");
-  });
-
-  it("refuses a non-guest", async () => {
-    getUserById.mockResolvedValue({
-      data: { user: { id: "u1", email: "v@example.com", app_metadata: { tier: "visitor" } } },
-      error: null,
-    });
-    const target = await captureRedirect(downgradeToVisitorAction(fd({ userId: "u1" })));
-    expect(target).toMatch(/^\/admin\/users\?error=/);
-    expect(updateUserById).not.toHaveBeenCalled();
+  it("refuses root and the wrong starting tier", async () => {
+    const refused = async (action: typeof upgradeToUserAction) => {
+      const target = await captureRedirect(action(fd({ userId: "u1" })));
+      expect(target).toMatch(/^\/admin\/users\?error=/);
+      expect(updateUserById).not.toHaveBeenCalled();
+    };
+    stored({ tier: "root" }, "kurt@cotoaga.net");
+    await refused(upgradeToUserAction);
+    await refused(downgradeToGuestAction);
+    stored({ tier: "user" });
+    await refused(upgradeToUserAction);
+    stored({ tier: "guest" });
+    await refused(downgradeToGuestAction);
   });
 });
 

@@ -77,6 +77,6 @@ export async function setCredentialsAction(formData: FormData): Promise<void> {
     redirect("/login?error=" + encodeURIComponent("Account activated — please sign in."));
   }
 
-  await mintAndSetSessionDeadlineCookie(nextUserMetadata);
+  await mintAndSetSessionDeadlineCookie({ ...user, user_metadata: nextUserMetadata });
   redirect("/account");
 }

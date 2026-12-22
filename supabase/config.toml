@@ -229,7 +229,7 @@ max_frequency = "5s"
 # uri = "pg-functions://postgres/auth/before-user-created-hook"
 
 # This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
-# khaos-id: stamps `tier` (root/guest/visitor) into the JWT from app_metadata.
+# khaos-id: stamps `tier` (root/user/guest) into the JWT from app_metadata.
 # See supabase/migrations/20260824125202_account_tier_claim_hook.sql.
 [auth.hook.custom_access_token]
 enabled = true

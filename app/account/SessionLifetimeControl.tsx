@@ -15,14 +15,18 @@ export function SessionLifetimeControl({ current }: { current: SessionLifetimePr
     updateSessionLifetimePrefAction,
     null,
   );
+  const saved = state?.saved ?? current;
 
   return (
     <form action={formAction} className="flex flex-col gap-2">
       <label className="flex flex-col gap-1 text-sm text-text-secondary">
         Preferred session lifetime
         <select
+          // React resets the form after its action, back to the value the
+          // select was mounted with. The key remounts it on the saved one.
+          key={saved}
           name="pref"
-          defaultValue={current}
+          defaultValue={saved}
           disabled={pending}
           className="bg-bg-card border border-border px-3 py-2 text-sm text-text-primary font-mono focus:border-accent focus:outline-none disabled:opacity-50"
           onChange={(e) => e.currentTarget.form?.requestSubmit()}
@@ -40,13 +44,7 @@ export function SessionLifetimeControl({ current }: { current: SessionLifetimePr
         <p className="text-xs text-danger">{state.error}</p>
       )}
       <p className="text-xs text-text-secondary">
-        Stored in{" "}
-        <code className="font-mono text-code">
-          user_metadata.session_lifetime_pref
-        </code>
-        . Takes effect on your <em>next</em> login — enforced by a signed
-        deadline cookie, independent of the JWT&apos;s own 3600s expiry. It
-        will not extend your current session.
+        Applies from your next login, not to the session you are in now.
       </p>
     </form>
   );

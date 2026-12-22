@@ -73,7 +73,11 @@ describe("inviteGuestAction", () => {
     expect(createUser).toHaveBeenCalledWith(
       expect.objectContaining({
         email: "guest@example.com",
-        app_metadata: expect.objectContaining({ source: "invited", status: "pending_invite" }),
+        app_metadata: expect.objectContaining({
+          tier: "guest",
+          source: "invited",
+          status: "pending_invite",
+        }),
       }),
     );
     expect(createUser.mock.calls[0][0]).not.toHaveProperty("user_metadata");

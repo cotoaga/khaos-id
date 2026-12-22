@@ -35,7 +35,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   // verifyOtp establishes a live session here, outside loginAction — it
   // needs its own deadline cookie or middleware will immediately kill it.
-  await mintAndSetSessionDeadlineCookie(data.user?.user_metadata);
+  await mintAndSetSessionDeadlineCookie(data.user);
 
   return NextResponse.redirect(new URL("/reset/confirm", request.url));
 }

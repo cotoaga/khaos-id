@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { accountTier } from "@/lib/tier";
 import {
   mintAndSetSessionDeadlineCookie,
   SESSION_LIFETIME_PREFS,
@@ -56,7 +57,7 @@ export async function loginAction(formData: FormData): Promise<void> {
   });
 
   if (error) bounceWithError("/login", error.message);
-  await mintAndSetSessionDeadlineCookie(data.user?.user_metadata);
+  await mintAndSetSessionDeadlineCookie(data.user);
   redirect("/account");
 }
 
@@ -98,21 +99,31 @@ export async function updatePasswordAction(formData: FormData): Promise<void> {
   redirect("/account");
 }
 
+export interface SessionLifetimeState {
+  ok: boolean;
+  error?: string;
+  saved?: SessionLifetimePref;
+}
+
 export async function updateSessionLifetimePrefAction(
-  _prev: { ok: boolean; error?: string } | null,
+  prev: SessionLifetimeState | null,
   formData: FormData,
-): Promise<{ ok: boolean; error?: string }> {
-  const raw = formData.get("pref");
-  if (!SESSION_LIFETIME_PREFS.includes(raw as SessionLifetimePref)) {
-    return { ok: false, error: "Invalid preference value." };
-  }
+): Promise<SessionLifetimeState> {
+  // `saved` survives a later failure: the menu must show what is stored.
+  const fail = (error: string) => ({ ok: false, error, saved: prev?.saved });
+  const pref = formData.get("pref") as SessionLifetimePref;
+  if (!SESSION_LIFETIME_PREFS.includes(pref)) return fail("Invalid preference value.");
 
   // Applies to the next login only — never extends the running session.
   const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({
-    data: { session_lifetime_pref: raw as SessionLifetimePref },
-  });
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return fail("Not signed in.");
+  if (accountTier(user) === "guest") return fail("Guest sessions always last 1 day.");
 
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+  const { error } = await supabase.auth.updateUser({ data: { session_lifetime_pref: pref } });
+
+  if (error) return fail(error.message);
+  return { ok: true, saved: pref };
 }

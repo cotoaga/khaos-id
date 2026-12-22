@@ -2,8 +2,8 @@ import Link from "next/link";
 import { requireRootOr404 } from "@/lib/root-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
-  upgradeToGuestAction,
-  downgradeToVisitorAction,
+  upgradeToUserAction,
+  downgradeToGuestAction,
   triggerPasswordResetAction,
   disableUserAction,
   enableUserAction,
@@ -15,6 +15,7 @@ import {
 } from "./actions";
 
 import { ROOT_EMAIL } from "@/lib/root";
+import { accountTier } from "@/lib/tier";
 
 interface UserRow {
   id: string;
@@ -55,7 +56,7 @@ async function listUserRows(): Promise<UserRow[]> {
         email: u.email ?? "",
         name: u.user_metadata?.name ?? "",
         surname: u.user_metadata?.surname ?? "",
-        tier: isRoot ? "root" : (u.app_metadata?.tier ?? "guest"),
+        tier: accountTier(u),
         source: u.app_metadata?.source ?? (isRoot ? "root" : "—"),
         // A signed-in user has credentials: only /activate clears status
         // markers, so recovery-path logins would otherwise wear a stale
@@ -75,8 +76,8 @@ function formatDate(iso: string | null): string {
 }
 
 const DONE_MESSAGES: Record<string, string> = {
-  upgraded: "Account upgraded to guest.",
-  downgraded: "Account downgraded to visitor.",
+  upgraded: "Account upgraded to user.",
+  downgraded: "Account downgraded to guest.",
   resetsent: "Password reset mail sent.",
   disabled: "Account disabled.",
   enabled: "Account re-enabled.",
@@ -279,8 +280,8 @@ function RowActions({ row, confirmPurge }: { row: UserRow; confirmPurge?: string
 
   return (
     <div className="flex flex-wrap gap-2">
-      {row.tier === "visitor" ? (
-        <form action={upgradeToGuestAction}>
+      {row.tier === "guest" ? (
+        <form action={upgradeToUserAction}>
           <input type="hidden" name="userId" value={row.id} />
           <button
             type="submit"
@@ -290,8 +291,8 @@ function RowActions({ row, confirmPurge }: { row: UserRow; confirmPurge?: string
           </button>
         </form>
       ) : null}
-      {row.tier === "guest" ? (
-        <form action={downgradeToVisitorAction}>
+      {row.tier === "user" ? (
+        <form action={downgradeToGuestAction}>
           <input type="hidden" name="userId" value={row.id} />
           <button
             type="submit"

@@ -66,7 +66,7 @@ describe("setCredentialsAction — invite purpose", () => {
           id: "user-1",
           email: "guest@example.com",
           user_metadata: {},
-          app_metadata: { source: "invited", status: "pending_invite" },
+          app_metadata: { tier: "guest", source: "invited", status: "pending_invite" },
         },
       },
       error: null,
@@ -86,13 +86,16 @@ describe("setCredentialsAction — invite purpose", () => {
         password: "correct-horse",
         email_confirm: true,
         user_metadata: { name: "Ada", surname: "Lovelace" },
-        app_metadata: { source: "invited" },
+        app_metadata: { tier: "guest", source: "invited" },
       }),
     );
     expect(signInWithPassword).toHaveBeenCalledWith({
       email: "guest@example.com",
       password: "correct-horse",
     });
+    expect(mintAndSetSessionDeadlineCookie).toHaveBeenCalledWith(
+      expect.objectContaining({ app_metadata: expect.objectContaining({ tier: "guest" }) }),
+    );
     expect(target).toBe("/account");
   });
 
@@ -121,7 +124,7 @@ describe("setCredentialsAction — activate_visitor purpose", () => {
           id: "user-2",
           email: "visitor@example.com",
           user_metadata: { name: "Grace", surname: "Hopper" },
-          app_metadata: { source: "requested", tier: "visitor", status: "pending_activation" },
+          app_metadata: { source: "requested", tier: "guest", status: "pending_activation" },
         },
       },
       error: null,
@@ -139,7 +142,7 @@ describe("setCredentialsAction — activate_visitor purpose", () => {
       "user-2",
       expect.objectContaining({
         user_metadata: { name: "Grace", surname: "Hopper" },
-        app_metadata: { source: "requested", tier: "visitor" },
+        app_metadata: { source: "requested", tier: "guest" },
       }),
     );
     expect(target).toBe("/account");

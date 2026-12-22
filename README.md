@@ -55,12 +55,12 @@ npm run lint && npm run typecheck && npm test && npm run build
 Guest invite and visitor request both send real mail via Resend — `RESEND_API_KEY` and `KHAOS_ID_MASTER` must be set for the mail step to succeed locally (unset is fine for exercising everything up to the send).
 
 - **Guest invite:** sign in as root → `/account` → **Guest invites** → `/invites` → invite by email → invitee opens the mail link (`/activate?token=...`) → sets name, surname, password → lands on `/account` as a guest.
-- **Visitor request:** anonymous → `/request` → submit email/name/surname → click the confirm-mailbox link in mail (`/request/confirm`) → root gets a notify mail with a `/review?token=...` link → root approves (visitor gets an activation mail, sets password at `/activate`, `tier=visitor`) or declines (the pending account is hard-deleted — no trace left).
+- **Visitor request:** anonymous → `/request` → submit email/name/surname → click the confirm-mailbox link in mail (`/request/confirm`) → root gets a notify mail with a `/review?token=...` link → root approves (the person gets an activation mail, sets password at `/activate`, `tier=guest`) or declines (the pending account is hard-deleted — no trace left).
 - **Revoke/resend:** `/invites` lists pending (not-yet-accepted) invites with per-row Resend/Revoke actions.
 
 ### Root Users dashboard + profile self-edit (COT-152)
 
-`/admin/users` is root-only — any other tier (or anonymous) gets a hard 404, not a redirect. It surfaces native `auth.users` columns only (email, name, surname, tier, source, joined, last login) with a pending-requests queue on top and per-row actions: upgrade (visitor→guest), downgrade (guest→visitor), trigger password reset, disable (Supabase ban — `ban_duration: "876000h"`), approve/decline pending visitor requests, resend/revoke pending invites.
+`/admin/users` is root-only — any other tier (or anonymous) gets a hard 404, not a redirect. It surfaces native `auth.users` columns only (email, name, surname, tier, source, joined, last login) with a pending-requests queue on top and per-row actions: upgrade (guest→user), downgrade (user→guest), trigger password reset, disable (Supabase ban — `ban_duration: "876000h"`), approve/decline pending visitor requests, resend/revoke pending invites.
 
 `/account` gained a Profile section: name and surname are freely editable; email changes require confirming the new address (a signed action-token link mailed via Resend to the *new* address — the old address stays live until that link is clicked) before the swap takes effect. `source` and `tier` are read-only.
 

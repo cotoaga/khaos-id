@@ -3,12 +3,13 @@
 // The JWT's own expiry (3600s, Supabase project config) is untouched and
 // keeps refreshing the session forever. This is a second, independent clock:
 // a signed cookie that says "this session dies at T", minted once at login
-// from the user's session_lifetime_pref and never extended by anything the
-// client can influence. See docs/architecture.md for the trust boundary this
+// from the account's tier and preference (see sessionLifetimeFor) and never
+// extended by anything the client can influence. See docs/architecture.md for the trust boundary this
 // sits alongside.
 
 import { cookies } from "next/headers";
 import { jwtVerify, SignJWT } from "jose";
+import { accountTier, type Account } from "@/lib/tier";
 
 export const SESSION_DEADLINE_COOKIE = "khaos_session_deadline";
 
@@ -40,6 +41,13 @@ export function resolveSessionLifetimePref(metadata: unknown): SessionLifetimePr
     }
   }
   return DEFAULT_SESSION_LIFETIME_PREF;
+}
+
+// People can write their own user_metadata, so the tier decides first: a guest
+// gets the default whatever is stored there (COT-384).
+export function sessionLifetimeFor(user: Account | null | undefined): SessionLifetimePref {
+  if (accountTier(user) === "guest") return DEFAULT_SESSION_LIFETIME_PREF;
+  return resolveSessionLifetimePref(user?.user_metadata);
 }
 
 export async function mintSessionDeadline(
@@ -89,10 +97,12 @@ export function sessionDeadlineCookieOptions(maxAge: number) {
   };
 }
 
-// Called from every place a live session is established: loginAction and
-// the recovery-link verifyOtp exchange.
-export async function mintAndSetSessionDeadlineCookie(userMetadata: unknown): Promise<void> {
-  const pref = resolveSessionLifetimePref(userMetadata);
+// Called from every place a live session is established: loginAction,
+// account activation, and the recovery-link verifyOtp exchange.
+export async function mintAndSetSessionDeadlineCookie(
+  user: Account | null | undefined,
+): Promise<void> {
+  const pref = sessionLifetimeFor(user);
   const { token, maxAge } = await mintSessionDeadline(pref);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_DEADLINE_COOKIE, token, sessionDeadlineCookieOptions(maxAge));

@@ -3,9 +3,11 @@ import {
   DEFAULT_SESSION_LIFETIME_PREF,
   mintSessionDeadline,
   resolveSessionLifetimePref,
+  sessionLifetimeFor,
   sessionDeadlineCookieOptions,
   verifySessionDeadline,
 } from "@/lib/session-deadline";
+import { ROOT_EMAIL } from "@/lib/root";
 
 beforeEach(() => {
   vi.stubEnv("SESSION_DEADLINE_SECRET", "test-secret-do-not-use-in-prod");
@@ -29,6 +31,26 @@ describe("resolveSessionLifetimePref", () => {
 
   it("passes through a valid preset", () => {
     expect(resolveSessionLifetimePref({ session_lifetime_pref: "7d" })).toBe("7d");
+  });
+});
+
+describe("sessionLifetimeFor", () => {
+  const user_metadata = { session_lifetime_pref: "7d" };
+
+  it("lets user and root choose, defaulting to 1d", () => {
+    expect(sessionLifetimeFor({ app_metadata: { tier: "user" }, user_metadata })).toBe("7d");
+    expect(sessionLifetimeFor({ email: ROOT_EMAIL, user_metadata })).toBe("7d");
+    expect(sessionLifetimeFor({ app_metadata: { tier: "user" } })).toBe("1d");
+  });
+
+  it("gives everyone else 1d, whatever user_metadata says", () => {
+    expect(sessionLifetimeFor({ app_metadata: { tier: "guest" }, user_metadata })).toBe("1d");
+    expect(sessionLifetimeFor({ app_metadata: { tier: "visitor" }, user_metadata })).toBe("1d");
+    expect(sessionLifetimeFor({ app_metadata: {}, user_metadata })).toBe("1d");
+    expect(
+      sessionLifetimeFor({ user_metadata: { ...user_metadata, tier: "user" } }),
+    ).toBe("1d");
+    expect(sessionLifetimeFor(null)).toBe("1d");
   });
 });
 
