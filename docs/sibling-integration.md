@@ -1,4 +1,4 @@
-# Sibling Integration — Federated JWT in ~20 lines
+# Sibling Integration — Federated JWT, verify only
 
 Any KHAOS app (Mouseion, DAGGER, Pluto, …) that wants to consume a khaos-id session does so by **verifying the access token against the same JWKS endpoint that minted it**. No shared symmetric secret. No round-trip to khaos-id. Public-key trust only.
 
@@ -22,7 +22,7 @@ SUPABASE_JWKS_URL=http://127.0.0.1:54321/auth/v1/.well-known/jwks.json
 One dependency:
 
 ```bash
-npm install jose @supabase/ssr
+npm install jose
 ```
 
 ---
@@ -31,28 +31,47 @@ npm install jose @supabase/ssr
 
 ```ts
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
-import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 const JWKS = createRemoteJWKSet(new URL(process.env.SUPABASE_JWKS_URL!));
 
+type CookieLike = { name: string; value: string };
+
+// Same key and encoding as @supabase/ssr: sb-<project-ref>-auth-token,
+// optionally chunked (.0, .1, …), optionally base64url with a "base64-" prefix.
+function readAccessToken(all: CookieLike[]): string | null {
+  const ref = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0];
+  const key = `sb-${ref}-auth-token`;
+  let raw = all.find((c) => c.name === key)?.value ?? "";
+  if (!raw) {
+    for (let i = 0; ; i++) {
+      const chunk = all.find((c) => c.name === `${key}.${i}`)?.value;
+      if (!chunk) break;
+      raw += chunk;
+    }
+  }
+  if (!raw) return null;
+  const json = raw.startsWith("base64-")
+    ? Buffer.from(raw.slice(7), "base64url").toString("utf8")
+    : raw;
+  return JSON.parse(json).access_token ?? null;
+}
+
 export async function getVerifiedClaims(): Promise<JWTPayload | null> {
-  const cookieStore = await cookies();
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } },
-  );
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return null;
-  const { payload } = await jwtVerify(session.access_token, JWKS, {
-    audience: "authenticated",
-  });
-  return payload; // sub, email, aud, iss, exp, iat, role
+  try {
+    const token = readAccessToken((await cookies()).getAll());
+    if (!token) return null;
+    const { payload } = await jwtVerify(token, JWKS, { audience: "authenticated" });
+    return payload; // sub, email, aud, iss, exp, iat, role, tier
+  } catch {
+    return null; // expired, tampered or unreadable: send them to khaos-id
+  }
 }
 ```
 
-That's it. ~17 lines of executable code. Use `getVerifiedClaims()` anywhere you'd reach for "who is this user" — Server Components, Server Actions, Route Handlers.
+**Verify only, never refresh.** Do not call `getSession()`, `getUser()` or `refreshSession()` in a sibling, and do not write the identity cookie. Once the access token has expired, those calls rotate the refresh token. A sibling cannot store the new one, so the browser keeps a revoked token and the user is locked out everywhere (KHS-57). An expired token is simply `null`: redirect to khaos-id, which owns the cookie and refreshes it there.
+
+Use `getVerifiedClaims()` anywhere you'd reach for "who is this user" — Server Components, Server Actions, Route Handlers.
 
 ---
 
