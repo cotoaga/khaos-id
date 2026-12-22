@@ -40,9 +40,6 @@ export default async function LoginPage({
         <h1 className="font-heading text-2xl font-semibold text-hero">
           Sign in
         </h1>
-        <p className="text-sm text-text-secondary">
-          Existing identity from khaos-id Supabase Auth.
-        </p>
       </header>
 
       {expired ? (
@@ -50,7 +47,7 @@ export default async function LoginPage({
           role="status"
           className="border border-info bg-info/10 px-3 py-2 text-sm text-info"
         >
-          Session abgelaufen — please sign in again.
+          Your session has ended. Please sign in again.
         </p>
       ) : null}
 

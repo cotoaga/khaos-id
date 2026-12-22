@@ -32,6 +32,10 @@ describe("login page", () => {
     expect(await html({ redirectTo: "/invites" })).toContain('name="redirect_to" value="/invites"');
   });
 
+  it("says in English that the session has ended", async () => {
+    expect(await html({ expired: "1" })).toContain("Your session has ended. Please sign in again.");
+  });
+
   it("drops a hostile target", async () => {
     expect(await html({ redirect_to: "https://evil.example" })).not.toContain("evil.example");
   });
