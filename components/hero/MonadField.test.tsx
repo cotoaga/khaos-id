@@ -89,9 +89,9 @@ describe("MonadField scroll hint", () => {
       fills.length = 0;
       return count;
     };
+    let before = falling();
     return (seconds: number, hz = 50) => {
       let started = 0;
-      let before = falling();
       for (let i = 0; i < seconds * hz; i++) {
         frame((now += 1000 / hz));
         const count = falling();
