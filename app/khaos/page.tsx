@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { verifyAccessToken } from "@/lib/jwt";
 import { servicesFor, type Level } from "@/lib/services";
 import { createClient } from "@/lib/supabase/server";
+import { Sigil } from "./Sigil";
+import { Sky } from "./Sky";
+import { Wordmark } from "./Wordmark";
 
 // Middleware lets nobody in without a session or a running visit, so no
 // session means visitor here.
@@ -22,47 +25,56 @@ async function currentLevel(): Promise<Level> {
 
 export default async function KhaosPage() {
   const level = await currentLevel();
-  const link = "text-link underline hover:text-accent";
+  const link =
+    "text-link underline hover:text-accent focus-visible:text-accent focus-visible:outline-2 focus-visible:outline-accent";
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-10 px-6 py-16">
-      <h1 className="font-heading text-2xl font-semibold text-hero">KHAOS</h1>
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {servicesFor(level).map((service) => (
-          <li key={service.url}>
-            <a
-              href={service.url}
-              className="flex h-full items-baseline justify-between gap-3 border border-border p-4 text-text-primary transition-colors hover:border-accent hover:text-accent"
-            >
-              {service.name}
-              {service.ownLogin ? (
-                <span className="text-xs text-text-secondary">Own login</span>
-              ) : null}
-            </a>
-          </li>
-        ))}
-      </ul>
-      <nav className="flex flex-wrap gap-6 text-sm">
-        {level === "visitor" ? (
-          <>
-            <Link href="/login" className={link}>
-              Sign in
+    <main className="sand-accent flex min-h-svh select-none flex-col px-4 py-5 min-[821px]:p-8">
+      <Sky />
+      <header className="relative flex items-start justify-between gap-4">
+        <Wordmark />
+        <Sigil />
+      </header>
+      <div className="relative mx-auto flex w-full max-w-248 flex-1 flex-col">
+        {/* Keeps the upper part of the sky free for the black hole. */}
+        <div className="min-h-[44svh] flex-1 min-[821px]:min-h-[52svh]" />
+        <ul className="grid grid-cols-2 gap-3 min-[821px]:grid-cols-4">
+          {servicesFor(level).map((service) => (
+            <li key={service.url}>
+              <a
+                href={service.url}
+                className="flex h-full flex-wrap items-baseline justify-between gap-x-3 border border-border bg-bg-primary/70 px-4 py-3.5 text-text-primary transition-colors hover:border-accent hover:text-accent focus-visible:border-accent focus-visible:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {service.name}
+                {service.ownLogin ? (
+                  <span className="text-xs text-text-secondary">Own login</span>
+                ) : null}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <nav className="mt-6 flex flex-wrap gap-6 text-sm">
+          {level === "visitor" ? (
+            <>
+              <Link href="/login" className={link}>
+                Sign in
+              </Link>
+              <Link href="/request" className={link}>
+                Want to see more? Ask for access.
+              </Link>
+            </>
+          ) : (
+            <Link href="/account" className={link}>
+              Account
             </Link>
-            <Link href="/request" className={link}>
-              Want to see more? Ask for access.
+          )}
+          {level === "root" ? (
+            <Link href="/admin/users" className={link}>
+              Users
             </Link>
-          </>
-        ) : (
-          <Link href="/account" className={link}>
-            Account
-          </Link>
-        )}
-        {level === "root" ? (
-          <Link href="/admin/users" className={link}>
-            Users
-          </Link>
-        ) : null}
-      </nav>
+          ) : null}
+        </nav>
+      </div>
     </main>
   );
 }

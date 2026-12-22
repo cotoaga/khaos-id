@@ -49,6 +49,12 @@ describe("/khaos", () => {
     expect(page).toContain('href="/admin/users"');
   });
 
+  it("names the page by the wordmark's own wording", async () => {
+    expect(await html()).toMatch(
+      /<h1[^>]*><svg[^>]*aria-label="KHAOS\. Knowledge-Harmonizing Artificial Optimization Specialist"/,
+    );
+  });
+
   it("trusts no token that fails verification", async () => {
     signedIn("root");
     verifyAccessToken.mockRejectedValue(new Error("bad signature"));

@@ -5,6 +5,7 @@
   color-scheme: dark;
   /* Canonical cotoaga.ai tokens — seed-style.md v2.1. Do not invent values here. */
   --cotoaga-cyan: #00D4FF;
+  --cotoaga-ai-sand: #EB9929;
   --cotoaga-ai-success: #098A5E;
   --cotoaga-ai-grey-light: #8A8A8A;
 
@@ -24,6 +25,13 @@
   /* Not in the seed — no theme hex is defined for form-validation red.
      Pragmatic exception per seed's "red reserved for critical errors" guidance. */
   --danger: #EF4444;
+}
+
+/* /khaos alone takes sand as its accent, to match the wordmark (COT-389). */
+.sand-accent {
+  --link: var(--cotoaga-ai-sand);
+  --accent: #f3b45c;
+  --border: color-mix(in srgb, var(--cotoaga-ai-sand) 30%, transparent);
 }
 
 @theme inline {
