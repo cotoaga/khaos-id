@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -21,6 +21,9 @@ export const metadata: Metadata = {
   title: "khaos-id",
   description: "Federated identity for the KHAOS ecosystem.",
 };
+
+// Keeps the blank canvas dark while the stylesheet is still loading.
+export const viewport: Viewport = { colorScheme: "dark" };
 
 export default function RootLayout({
   children,

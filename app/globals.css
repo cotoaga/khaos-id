@@ -1,53 +1,30 @@
 @import "tailwindcss";
 
 :root {
+  /* The monad's own colours, one dark theme for every page (COT-388). */
+  color-scheme: dark;
   /* Canonical cotoaga.ai tokens — seed-style.md v2.1. Do not invent values here. */
-  --cotoaga-green: #00A86B;
-  --cotoaga-blue: #0088FF;
   --cotoaga-cyan: #00D4FF;
   --cotoaga-ai-success: #098A5E;
-  --cotoaga-ai-info: #2F67B2;
-  --cotoaga-ai-white: #FAFBFB;
-  --cotoaga-ai-smoke: #E0E0E0;
   --cotoaga-ai-grey-light: #8A8A8A;
-  --cotoaga-ai-grey: #4A4A4A;
-  --cotoaga-ai-grey-dark: #2D2D2D;
 
-  /* Light-theme role mapping (seed's Token Mapping — Light Theme table,
-     Kurt-ratified 2026-08-24 for COT-152). */
-  --bg-primary: var(--cotoaga-ai-white);
-  --bg-card: var(--cotoaga-ai-white);
-  --cta: var(--cotoaga-green);
-  --accent: var(--cotoaga-blue);
-  --hero: var(--cotoaga-blue);
-  --code: var(--cotoaga-cyan);
-  --text-primary: var(--cotoaga-ai-grey-dark);
-  --text-secondary: var(--cotoaga-ai-grey);
-  --success: var(--cotoaga-ai-success);
-  --info: var(--cotoaga-ai-info);
-  --link: var(--cotoaga-blue);
-  --dormant: var(--cotoaga-ai-grey-light);
-  --border: var(--cotoaga-ai-smoke);
-  /* Not in the seed — no theme hex is defined for form-validation red.
-     Pragmatic exception per seed's "red reserved for critical errors" guidance. */
-  --danger: #EF4444;
-}
-
-/* The monad's own colours, for the pages around it (COT-385). */
-.night {
   --bg-primary: #07070c;
   --bg-card: #07070c;
   --cta: #c8a050;
   --accent: #dcb964;
   --hero: #c8a050;
+  --code: var(--cotoaga-cyan);
   --text-primary: #d4cfc6;
   --text-secondary: color-mix(in srgb, #d4cfc6 70%, transparent);
+  --success: var(--cotoaga-ai-success);
   --info: #dcb964;
   --link: #c8a050;
+  --dormant: var(--cotoaga-ai-grey-light);
   --border: color-mix(in srgb, #c8a050 30%, transparent);
-  color: var(--text-primary);
+  /* Not in the seed — no theme hex is defined for form-validation red.
+     Pragmatic exception per seed's "red reserved for critical errors" guidance. */
+  --danger: #EF4444;
 }
-body:has(.night) { background: #07070c; }
 
 @theme inline {
   --color-bg-primary: var(--bg-primary);
@@ -76,4 +53,10 @@ body {
   background: var(--bg-primary);
   color: var(--text-primary);
   font-family: var(--font-inter), system-ui, sans-serif;
+}
+
+/* Next's built-in 404 injects its own white/black `body` rule after this sheet. */
+:root body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
 }

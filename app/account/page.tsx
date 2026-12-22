@@ -102,7 +102,7 @@ export default async function AccountPage({
           </label>
           <button
             type="submit"
-            className="self-start bg-cta px-3 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-accent"
+            className="self-start bg-cta px-3 py-2 text-sm font-medium text-bg-primary transition-colors hover:bg-accent"
           >
             Save profile
           </button>
@@ -123,7 +123,7 @@ export default async function AccountPage({
           </label>
           <button
             type="submit"
-            className="self-start bg-cta px-3 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-accent"
+            className="self-start bg-cta px-3 py-2 text-sm font-medium text-bg-primary transition-colors hover:bg-accent"
           >
             Change email
           </button>
@@ -146,7 +146,7 @@ export default async function AccountPage({
           </label>
           <button
             type="submit"
-            className="self-start bg-cta px-3 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-accent"
+            className="self-start bg-cta px-3 py-2 text-sm font-medium text-bg-primary transition-colors hover:bg-accent"
           >
             Update password
           </button>

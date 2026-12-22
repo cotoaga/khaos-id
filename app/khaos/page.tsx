@@ -25,7 +25,7 @@ export default async function KhaosPage() {
   const link = "text-link underline hover:text-accent";
 
   return (
-    <main className="night mx-auto flex min-h-screen max-w-2xl flex-col gap-10 px-6 py-16">
+    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-10 px-6 py-16">
       <h1 className="font-heading text-2xl font-semibold text-hero">KHAOS</h1>
       <ul className="grid gap-3 sm:grid-cols-2">
         {servicesFor(level).map((service) => (

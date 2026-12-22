@@ -138,7 +138,7 @@ export default async function AdminUsersPage({
                     <input type="hidden" name="userId" value={row.id} />
                     <button
                       type="submit"
-                      className="bg-cta px-2 py-1 text-xs font-medium text-text-primary transition-colors hover:bg-accent"
+                      className="bg-cta px-2 py-1 text-xs font-medium text-bg-primary transition-colors hover:bg-accent"
                     >
                       Approve
                     </button>

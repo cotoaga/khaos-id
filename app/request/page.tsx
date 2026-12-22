@@ -102,7 +102,7 @@ export default async function RequestPage({
           </p>
           <button
             type="submit"
-            className="bg-cta px-3 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-accent"
+            className="bg-cta px-3 py-2 text-sm font-medium text-bg-primary transition-colors hover:bg-accent"
           >
             Request access
           </button>

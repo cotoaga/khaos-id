@@ -71,7 +71,7 @@ export default async function InvitesPage({
         </label>
         <button
           type="submit"
-          className="bg-cta px-3 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-accent"
+          className="bg-cta px-3 py-2 text-sm font-medium text-bg-primary transition-colors hover:bg-accent"
         >
           Send invite
         </button>
