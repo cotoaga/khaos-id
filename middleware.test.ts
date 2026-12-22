@@ -1,14 +1,22 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const getUser = vi.fn();
 const signOut = vi.fn();
 
-vi.mock("@supabase/ssr", () => ({
-  createServerClient: () => ({
-    auth: { getUser, signOut },
-  }),
-}));
+// The cookie-scope suite below flips this: a mocked client never touches
+// cookies, so it cannot see a dead one shadowing a fresh one (COT-383).
+let useRealClient = false;
+
+vi.mock("@supabase/ssr", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@supabase/ssr")>();
+  return {
+    createServerClient: (...args: Parameters<typeof actual.createServerClient>) =>
+      useRealClient
+        ? actual.createServerClient(...args)
+        : { auth: { getUser, signOut } },
+  };
+});
 
 const { middleware } = await import("@/middleware");
 const { mintSessionDeadline, SESSION_DEADLINE_COOKIE } = await import(
@@ -80,5 +88,173 @@ describe("middleware", () => {
     getUser.mockResolvedValue({ data: { user: { id: "u1" } } });
     await middleware(request("/logout"));
     expect(signOut).not.toHaveBeenCalled();
+  });
+});
+
+describe("middleware cookie scopes (real @supabase/ssr, faked auth server)", () => {
+  const SESSION = "sb-testref-auth-token";
+  const authCalls: string[] = [];
+
+  function sessionValue(kind: "fresh" | "dead") {
+    const expiresAt = kind === "fresh" ? Math.floor(Date.now() / 1000) + 3600 : 1;
+    const session = {
+      access_token: `${kind}.access.token`,
+      refresh_token: `${kind}-refresh`,
+      expires_at: expiresAt,
+      expires_in: 3600,
+      token_type: "bearer",
+      user: { id: "u1" },
+    };
+    return `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`;
+  }
+
+  // Raw header on purpose: a cookie map cannot hold one name twice.
+  function send(pathname: string, ...pairs: string[]) {
+    return middleware(
+      new NextRequest(new URL(pathname, "https://id.cotoaga.ai"), {
+        headers: { cookie: pairs.join("; ") },
+      }),
+    );
+  }
+
+  function expired(res: Response, scope: "host-only" | "domain") {
+    return res.headers
+      .getSetCookie()
+      .filter((c) => /max-age=0(;|$)/i.test(c))
+      .filter((c) => /domain=/i.test(c) === (scope === "domain"))
+      .map((c) => c.split("=", 1)[0]);
+  }
+
+  async function validDeadline() {
+    const { token } = await mintSessionDeadline("1d");
+    return `${SESSION_DEADLINE_COOKIE}=${token}`;
+  }
+
+  beforeEach(() => {
+    useRealClient = true;
+    authCalls.length = 0;
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://testref.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
+    vi.stubEnv("COOKIE_DOMAIN", ".cotoaga.ai");
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      authCalls.push(url.pathname + url.search);
+      if (url.pathname === "/auth/v1/logout") return new Response(null, { status: 204 });
+      const bearer = new Headers(init?.headers).get("authorization");
+      if (url.pathname === "/auth/v1/user" && bearer === "Bearer fresh.access.token") {
+        return Response.json({ id: "u1" });
+      }
+      return Response.json(
+        { code: "refresh_token_not_found", message: "Invalid Refresh Token" },
+        { status: 400 },
+      );
+    });
+  });
+
+  afterEach(() => {
+    useRealClient = false;
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["fresh, then dead", "fresh", "dead"],
+    ["dead, then fresh", "dead", "fresh"],
+  ] as const)("expires the host-only variant when one name arrives twice: %s", async (_, a, b) => {
+    const res = await send(
+      "/login",
+      `${SESSION}=${sessionValue(a)}`,
+      `${SESSION}=${sessionValue(b)}`,
+      await validDeadline(),
+    );
+    expect(expired(res, "host-only")).toEqual([SESSION]);
+  });
+
+  it("expires both scopes, as two headers, when a dead cookie arrives alone on /login", async () => {
+    const res = await send("/login", `${SESSION}=${sessionValue("dead")}`);
+    expect(expired(res, "domain")).toEqual([SESSION]);
+    expect(expired(res, "host-only")).toEqual([SESSION]);
+    expect(res.headers.getSetCookie()).toHaveLength(2);
+  });
+
+  it("expires every chunk of a dead chunked cookie in both scopes", async () => {
+    const value = sessionValue("dead");
+    const res = await send(
+      "/login",
+      `${SESSION}.0=${value.slice(0, 40)}`,
+      `${SESSION}.1=${value.slice(40)}`,
+    );
+    expect(expired(res, "domain")).toEqual([`${SESSION}.0`, `${SESSION}.1`]);
+    expect(expired(res, "host-only")).toEqual([`${SESSION}.0`, `${SESSION}.1`]);
+  });
+
+  it("expires the host-only deadline when it does not verify, without a session", async () => {
+    const res = await send("/login", `${SESSION_DEADLINE_COOKIE}=stale`);
+    expect(expired(res, "host-only")).toEqual([SESSION_DEADLINE_COOKIE]);
+  });
+
+  it("expires the host-only deadline when it arrives twice, even if the last one verifies", async () => {
+    const res = await send(
+      "/account",
+      `${SESSION}=${sessionValue("fresh")}`,
+      `${SESSION_DEADLINE_COOKIE}=stale`,
+      await validDeadline(),
+    );
+    expect(res.headers.get("location")).toBeNull();
+    expect(expired(res, "host-only")).toEqual([SESSION_DEADLINE_COOKIE]);
+  });
+
+  it("expires nothing for one valid cookie and a valid deadline", async () => {
+    const res = await send(
+      "/account",
+      `${SESSION}=${sessionValue("fresh")}`,
+      await validDeadline(),
+    );
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("sends no extra expiry when COOKIE_DOMAIN is unset", async () => {
+    vi.stubEnv("COOKIE_DOMAIN", undefined);
+    const dead = `${SESSION}=${sessionValue("dead")}`;
+    const res = await send("/login", dead, dead, `${SESSION_DEADLINE_COOKIE}=stale`);
+    // The one expiry left is Supabase's own; host-only is the real scope here.
+    expect(res.headers.getSetCookie()).toHaveLength(1);
+    expect(expired(res, "host-only")).toEqual([SESSION]);
+  });
+
+  it("carries the expiries on the redirect to /login", async () => {
+    const res = await send("/invites", `${SESSION}=${sessionValue("dead")}`);
+    expect(res.headers.get("location")).toBe(
+      "https://id.cotoaga.ai/login?redirectTo=%2Finvites",
+    );
+    expect(expired(res, "domain")).toEqual([SESSION]);
+    expect(expired(res, "host-only")).toEqual([SESSION]);
+  });
+
+  it("signs out this device only on an expired deadline, and carries the expiries", async () => {
+    const res = await send(
+      "/account",
+      `${SESSION}=${sessionValue("fresh")}`,
+      `${SESSION_DEADLINE_COOKIE}=stale`,
+    );
+    expect(res.headers.get("location")).toBe("https://id.cotoaga.ai/login?expired=1");
+    expect(authCalls).toContain("/auth/v1/logout?scope=local");
+    expect(expired(res, "domain")).toEqual([SESSION]);
+    expect(expired(res, "host-only")).toEqual([SESSION_DEADLINE_COOKIE]);
+  });
+
+  it("expires the host-only variant when the session cookie is not a session", async () => {
+    const res = await send("/login", `${SESSION}=base64-e3t7`);
+    expect(expired(res, "host-only")).toEqual([SESSION]);
+  });
+
+  it("still answers and heals when reading the session cookie throws", async () => {
+    // Mocked: on bad base64 the real client also rejects in the background.
+    useRealClient = false;
+    getUser.mockRejectedValue(new Error("Invalid UTF-8 sequence"));
+    const res = await send("/login", `${SESSION}=base64-!!!`);
+    expect(res.headers.get("location")).toBeNull();
+    expect(expired(res, "host-only")).toEqual([SESSION]);
   });
 });
