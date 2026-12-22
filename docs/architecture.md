@@ -49,9 +49,9 @@
 | `lib/supabase/client.ts` | Browser Supabase client; used only if/when we add client-rendered flows. |
 | `lib/supabase/admin.ts` | Service-role client; reserved for trusted backend paths only. |
 | `lib/jwt.ts` | JWKS-based access-token verifier. The thing siblings copy. |
-| `middleware.ts` | Refreshes the cookie session on every request; gates `/account`. |
+| `middleware.ts` | Refreshes the cookie session on every request; gates `/account`; renews the visitor hour (`lib/visitor.ts`) and gates `/khaos`. |
 | `app/(auth)/actions.ts` | `loginAction`, `logoutAction` — server actions. |
-| `app/account/page.tsx` | Authenticated surface; renders verified claims. |
+| `app/account/page.tsx` | Name, email, password, session lifetime. Claims are on root's console, `app/admin/users`. |
 
 ## Local JWT signing
 
