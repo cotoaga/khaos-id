@@ -9,7 +9,7 @@ describe("servicesFor", () => {
     expect(names("visitor")).toEqual(PUBLIC);
     expect(names("guest")).toEqual([...PUBLIC, "Mouseion"]);
     expect(names("user")).toEqual([...PUBLIC, "Mouseion"]);
-    expect(names("root")).toEqual([...PUBLIC, "Mouseion", "Pluto"]);
+    expect(names("root")).toEqual([...PUBLIC, "Mouseion", "KHAOS-Pluto"]);
   });
 
   it("marks the two services with their own login", () => {

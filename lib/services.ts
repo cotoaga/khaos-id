@@ -23,7 +23,7 @@ const SERVICES: Service[] = [
   { name: "be-part-of.net", url: "https://be-part-of.net", from: "visitor", ownLogin: true },
   { name: "DAGGER", url: "https://khaos-dagger.com", from: "visitor", ownLogin: true },
   { name: "Mouseion", url: "https://khaos-mouseion.cotoaga.ai", from: "guest" },
-  { name: "Pluto", url: "https://khaos-pluto.cotoaga.ai", from: "root" },
+  { name: "KHAOS-Pluto", url: "https://khaos-pluto.cotoaga.ai", from: "root" },
 ];
 
 export function servicesFor(level: Level): Service[] {
