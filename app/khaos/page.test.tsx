@@ -31,14 +31,15 @@ describe("/khaos", () => {
     expect(page).toContain('href="https://cotoaga.ai/gems/"');
     expect(page.match(/Own login/g)).toHaveLength(2);
     expect(page).toContain('href="https://khaos-mouseion.cotoaga.ai"');
+    expect(page).toContain("KHAOS-Core 🚧");
     expect(page).toContain("Want to see more? Ask for access.");
     expect(page).not.toMatch(/Pluto|\/account|\/admin/);
   });
 
-  it.each(["guest", "user", undefined, "wizard"])("shows Mouseion but no Pluto for tier %s", async (tier) => {
+  it.each(["guest", "user", undefined, "wizard"])("shows KHAOS-Mouseion but no Pluto for tier %s", async (tier) => {
     signedIn(tier);
     const page = await html();
-    expect(page).toContain("Mouseion");
+    expect(page).toContain("KHAOS-Mouseion");
     expect(page).toContain('href="/account"');
     expect(page).not.toMatch(/pluto|\/admin/i);
   });
