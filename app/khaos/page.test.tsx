@@ -30,8 +30,9 @@ describe("/khaos", () => {
     const page = await html();
     expect(page).toContain('href="https://cotoaga.ai/gems/"');
     expect(page.match(/Own login/g)).toHaveLength(2);
+    expect(page).toContain('href="https://khaos-mouseion.cotoaga.ai"');
     expect(page).toContain("Want to see more? Ask for access.");
-    expect(page).not.toMatch(/Mouseion|Pluto|\/account|\/admin/);
+    expect(page).not.toMatch(/Pluto|\/account|\/admin/);
   });
 
   it.each(["guest", "user", undefined, "wizard"])("shows Mouseion but no Pluto for tier %s", async (tier) => {

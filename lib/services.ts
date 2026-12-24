@@ -22,7 +22,7 @@ const SERVICES: Service[] = [
   { name: "KHAOS-Map", url: "https://map.cotoaga.ai", from: "visitor" },
   { name: "be-part-of.net", url: "https://be-part-of.net", from: "visitor", ownLogin: true },
   { name: "DAGGER", url: "https://khaos-dagger.com", from: "visitor", ownLogin: true },
-  { name: "Mouseion", url: "https://khaos-mouseion.cotoaga.ai", from: "guest" },
+  { name: "Mouseion", url: "https://khaos-mouseion.cotoaga.ai", from: "visitor" },
   { name: "KHAOS-Pluto", url: "https://khaos-pluto.cotoaga.ai", from: "root" },
 ];
 
